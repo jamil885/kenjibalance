@@ -47,9 +47,47 @@ fn normalize_row(source_row_number:i64,row:&[String],index:&HashMap<&str,usize>,
 
 pub fn parse_money_minor(input:&str,separator:DecimalSeparator)->Result<i64,String>{let v=parse_money_minor_signed(input,separator)?;Ok(v.abs())}
 pub fn parse_money_minor_signed(input:&str,separator:DecimalSeparator)->Result<i64,String>{
-    let mut s=input.trim().replace('\u{00a0}',"").replace(' ',""); if s.is_empty(){return Err("importe vacío".into())}
+    let mut s=input.trim().replace(['\u{00a0}', ' '],""); if s.is_empty(){return Err("importe vacío".into())}
     let mut negative=false; if s.starts_with('(')&&s.ends_with(')'){negative=true;s=s[1..s.len()-1].to_owned()}
-    s=s.trim_start_matches(|c: char| matches!(c, '$' | 'B' | '/')).to_owned();
+    s=s.trim_start_matches(['.to_owned();
+    if s.starts_with('-'){negative=true;s=s[1..].to_owned()} else if s.starts_with('+'){s=s[1..].to_owned()}
+    let (decimal,thousands)=match separator{DecimalSeparator::Dot=>('.',','),DecimalSeparator::Comma=>(',','.')};
+    s=s.replace(thousands,"");
+    let mut parts=s.split(decimal); let whole=parts.next().unwrap_or(""); let fraction=parts.next(); if parts.next().is_some(){return Err(format!("importe inválido: {input}"))}
+    if whole.is_empty() || !whole.bytes().all(|b|b.is_ascii_digit()){return Err(format!("importe inválido: {input}"))}
+    let whole_minor:i64=whole.parse::<i64>().map_err(|_|"importe fuera de rango".to_owned())?.checked_mul(100).ok_or_else(||"importe fuera de rango".to_owned())?;
+    let fraction_minor=match fraction { None=>0, Some("")=>0, Some(f)=>{ if !f.bytes().all(|b|b.is_ascii_digit())||f.len()>2{return Err(format!("decimales inválidos: {input}"))} match f.len(){1=>f.parse::<i64>().unwrap()*10,2=>f.parse::<i64>().unwrap(),_=>0} } };
+    let mut value=whole_minor.checked_add(fraction_minor).ok_or_else(||"importe fuera de rango".to_owned())?; if negative{value=-value} Ok(value)
+}
+
+pub fn parse_date(input:&str)->Option<String>{
+    let s=input.trim(); if AccountingDate::parse(s.to_owned()).is_ok(){return Some(s.to_owned())}
+    for sep in ['/','-','.'] { let parts:Vec<&str>=s.split(sep).collect(); if parts.len()==3 { let (a,b,c)=(parts[0],parts[1],parts[2]);
+        if a.len()<=2&&b.len()<=2&&c.len()==4
+            && let (Ok(d),Ok(m),Ok(y))=(a.parse::<u32>(),b.parse::<u32>(),c.parse::<u32>())
+        {let candidate=format!("{y:04}-{m:02}-{d:02}");if AccountingDate::parse(candidate.clone()).is_ok(){return Some(candidate)}}
+        if a.len()==4&&b.len()<=2&&c.len()<=2
+            && let (Ok(y),Ok(m),Ok(d))=(a.parse::<u32>(),b.parse::<u32>(),c.parse::<u32>())
+        {let candidate=format!("{y:04}-{m:02}-{d:02}");if AccountingDate::parse(candidate.clone()).is_ok(){return Some(candidate)}}
+    }} None
+}
+
+fn fingerprint(date:&str,description:&str,direction:BankDirection,amount:i64,reference:Option<&str>)->String{
+    let mut h:u64=1469598103934665603; let text=format!("{}|{}|{}|{}|{}",date,description.trim().to_lowercase(),direction.as_str(),amount,reference.unwrap_or("").trim().to_lowercase());
+    for b in text.as_bytes(){h^=*b as u64;h=h.wrapping_mul(1099511628211)} format!("fnv1a64:{h:016x}")
+}
+fn normalize_header(value:&str)->String{value.to_lowercase().chars().filter(|c|c.is_alphanumeric()).collect()}
+fn matches_any(value:&str,candidates:&[&str])->bool{candidates.iter().any(|c|value==*c||value.contains(c))}
+fn infer_decimal_separator(row:&[String])->DecimalSeparator{let comma=row.iter().filter(|v|v.rfind(',').zip(v.rfind('.')).map(|(c,d)|c>d).unwrap_or(v.contains(','))).count();let dot=row.iter().filter(|v|v.contains('.')).count();if comma>dot{DecimalSeparator::Comma}else{DecimalSeparator::Dot}}
+fn serde_json_like(row:&[String])->String{let escaped:Vec<String>=row.iter().map(|v|format!("\"{}\"",v.replace('\\',"\\\\").replace('"',"\\\""))).collect();format!("[{}]",escaped.join(","))}
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test] fn parses_panama_and_international_money_formats(){assert_eq!(parse_money_minor_signed("1,234.56",DecimalSeparator::Dot).unwrap(),123456);assert_eq!(parse_money_minor_signed("1.234,56",DecimalSeparator::Comma).unwrap(),123456);assert_eq!(parse_money_minor_signed("(12.50)",DecimalSeparator::Dot).unwrap(),-1250);}
+ #[test] fn parses_common_statement_dates(){assert_eq!(parse_date("05/10/2026").as_deref(),Some("2026-10-05"));assert_eq!(parse_date("2026-10-05").as_deref(),Some("2026-10-05"));}
+}
+, 'B', '/']).to_owned();
     if s.starts_with('-'){negative=true;s=s[1..].to_owned()} else if s.starts_with('+'){s=s[1..].to_owned()}
     let (decimal,thousands)=match separator{DecimalSeparator::Dot=>('.',','),DecimalSeparator::Comma=>(',','.')};
     s=s.replace(thousands,"");
