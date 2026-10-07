@@ -8,6 +8,17 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::open_configured;
 
+type BankImportRowRaw = (
+    String,
+    String,
+    String,
+    i64,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+    String,
+);
+
 #[derive(Clone)]
 pub struct SqliteBankingRepository { path:PathBuf }
 impl SqliteBankingRepository { pub fn new(path:PathBuf)->Self{Self{path}} fn connection(&self)->Result<Connection,BankingRepositoryError>{open_configured(&self.path).map_err(err)} }
@@ -31,7 +42,7 @@ impl BankingRepository for SqliteBankingRepository {
  fn confirm_import(&self,organization_id:&str,batch_id:&str,selected_row_ids:&[String],created_by:&str)->Result<Vec<BankTransaction>,BankingRepositoryError>{
    let mut c=self.connection()?;let tx=c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(err)?;let status:String=tx.query_row("SELECT status FROM bank_import_batches WHERE organization_id=?1 AND id=?2",params![organization_id,batch_id],|r|r.get(0)).map_err(err)?;if status!="previewed"{return Err(BankingRepositoryError::new("import_batch_not_previewable"))}
    let account_id:String=tx.query_row("SELECT bank_account_id FROM bank_import_batches WHERE organization_id=?1 AND id=?2",params![organization_id,batch_id],|r|r.get(0)).map_err(err)?;let mut created_ids=Vec::new();
-   for row_id in selected_row_ids {let row:(String,String,String,i64,Option<i64>,Option<String>,Option<String>,String)=tx.query_row("SELECT transaction_date,description,direction,amount_minor,balance_minor,reference,fingerprint,raw_json FROM bank_import_rows WHERE organization_id=?1 AND import_batch_id=?2 AND id=?3 AND validation_status IN ('valid','possible_duplicate')",params![organization_id,batch_id,row_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?))).map_err(err)?;let id=new_id_tx(&tx,"bt")?;tx.execute("INSERT INTO bank_transactions(id,organization_id,bank_account_id,transaction_date,description,direction,amount_minor,balance_minor,reference,source_kind,import_batch_id,import_row_id,fingerprint,raw_json,created_by) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'import',?10,?11,?12,?13,?14)",params![id,organization_id,account_id,row.0,row.1,row.2,row.3,row.4,row.5,batch_id,row_id,row.6,row.7,created_by]).map_err(err)?;tx.execute("UPDATE bank_import_rows SET selected=1 WHERE organization_id=?1 AND id=?2",params![organization_id,row_id]).map_err(err)?;created_ids.push(id);}
+   for row_id in selected_row_ids {let row:BankImportRowRaw=tx.query_row("SELECT transaction_date,description,direction,amount_minor,balance_minor,reference,fingerprint,raw_json FROM bank_import_rows WHERE organization_id=?1 AND import_batch_id=?2 AND id=?3 AND validation_status IN ('valid','possible_duplicate')",params![organization_id,batch_id,row_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?))).map_err(err)?;let id=new_id_tx(&tx,"bt")?;tx.execute("INSERT INTO bank_transactions(id,organization_id,bank_account_id,transaction_date,description,direction,amount_minor,balance_minor,reference,source_kind,import_batch_id,import_row_id,fingerprint,raw_json,created_by) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'import',?10,?11,?12,?13,?14)",params![id,organization_id,account_id,row.0,row.1,row.2,row.3,row.4,row.5,batch_id,row_id,row.6,row.7,created_by]).map_err(err)?;tx.execute("UPDATE bank_import_rows SET selected=1 WHERE organization_id=?1 AND id=?2",params![organization_id,row_id]).map_err(err)?;created_ids.push(id);}
    tx.execute("UPDATE bank_import_batches SET status='imported',imported_rows=?3,confirmed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id=?1 AND id=?2",params![organization_id,batch_id,created_ids.len() as i64]).map_err(err)?;tx.commit().map_err(err)?;created_ids.iter().map(|id|load_bank_transaction(&c,organization_id,id)).collect()
  }
  fn match_candidates(&self,organization_id:&str,bank_transaction_id:&str)->Result<Vec<MatchCandidate>,BankingRepositoryError>{let c=self.connection()?;let (account,txn)=load_account_and_transaction(&c,organization_id,bank_transaction_id)?;let(debit,credit)=account.expected_ledger_effect(txn.direction,txn.amount_minor);let mut s=c.prepare("SELECT jel.id,je.id,je.entry_number,je.entry_date,je.description,jel.description,CASE WHEN ?4>0 THEN jel.debit_minor ELSE jel.credit_minor END,ABS(CAST(julianday(je.entry_date)-julianday(?3) AS INTEGER)) FROM journal_entry_lines jel JOIN journal_entries je ON je.organization_id=jel.organization_id AND je.id=jel.journal_entry_id LEFT JOIN bank_transaction_matches m ON m.organization_id=jel.organization_id AND m.journal_entry_line_id=jel.id WHERE jel.organization_id=?1 AND jel.account_id=?2 AND je.status='posted' AND je.entry_date BETWEEN date(?3,'-3 day') AND date(?3,'+3 day') AND jel.debit_minor=?4 AND jel.credit_minor=?5 AND m.id IS NULL ORDER BY ABS(julianday(je.entry_date)-julianday(?3)),je.entry_number LIMIT 20").map_err(err)?;let rows=s.query_map(params![organization_id,account.ledger_account_id,txn.date.as_str(),debit,credit],|r|Ok(MatchCandidate{journal_entry_line_id:r.get(0)?,journal_entry_id:r.get(1)?,entry_number:r.get(2)?,date:date_from_sql(r.get::<_,String>(3)?)?,entry_description:r.get(4)?,line_description:r.get(5)?,amount_minor:r.get(6)?,day_distance:r.get(7)?})).map_err(err)?;collect(rows)}
