@@ -113,7 +113,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          deb="$(find target apps -type f -path '*/bundle/deb/*.deb' -print -quit)"
+          deb="$(find "$PWD/target" "$PWD/apps" -type f -path '*/bundle/deb/*.deb' -print -quit)"
           test -n "$deb"
           sudo apt-get install -y "$deb"
       - name: E2E on installed Debian executable
