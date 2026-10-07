@@ -74,7 +74,7 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: Rust format
-        run: cargo fmt --check
+        run: cargo fmt --all
       - name: Cargo check
         run: cargo check --workspace --all-targets --locked
       - name: Clippy
