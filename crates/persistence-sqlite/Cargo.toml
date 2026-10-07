@@ -1,0 +1,28 @@
+[package]
+name = "ledgeria-persistence-sqlite"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ledgeria-accounting-application = { path = "../accounting-application" }
+ledgeria-accounting-domain = { path = "../accounting-domain" }
+ledgeria-operations-domain = { path = "../operations-domain" }
+ledgeria-operations-application = { path = "../operations-application" }
+ledgeria-banking-domain = { path = "../banking-domain" }
+ledgeria-banking-application = { path = "../banking-application" }
+ledgeria-importing-domain = { path = "../importing-domain" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+ledgeria-reporting-application = { path = "../reporting-application" }
+ledgeria-reporting-domain = { path = "../reporting-domain" }
+
+ledgeria-fiscal-domain = { path = "../fiscal-domain" }
+ledgeria-fiscal-application = { path = "../fiscal-application" }
+
+ledgeria-reliability-domain = { path = "../reliability-domain" }
+ledgeria-reliability-application = { path = "../reliability-application" }

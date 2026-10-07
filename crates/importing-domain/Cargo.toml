@@ -1,0 +1,12 @@
+[package]
+name = "ledgeria-importing-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ledgeria-accounting-domain = { path = "../accounting-domain" }
+ledgeria-banking-domain = { path = "../banking-domain" }
+serde.workspace = true
+thiserror.workspace = true

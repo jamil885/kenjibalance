@@ -1,0 +1,12 @@
+[package]
+name = "ledgeria-operations-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+ledgeria-accounting-domain = { path = "../accounting-domain" }
+serde.workspace = true
+thiserror.workspace = true
