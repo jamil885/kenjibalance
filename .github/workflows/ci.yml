@@ -1,0 +1,27 @@
+name: ledgeria-ci
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - uses: actions/setup-node@v7
+        with: { node-version: '22' }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { toolchain: '1.99.0', components: 'rustfmt,clippy' }
+      - name: Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm install
+      - run: python scripts/verify_release.py
+      - run: npm run build
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
