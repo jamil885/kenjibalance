@@ -1,4 +1,4 @@
-# Ledgeria — Fase 9 suplementaria Verification
+# KenjiBalance — Fase 9 suplementaria Verification
 
 ## Naturaleza de la fase
 Esta fase es **suplementaria**. No forma parte del plan original de ocho fases; se añadió para completar al menos cinco incrementos en esta entrega sin inventar una nueva función de negocio.
