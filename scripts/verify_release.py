@@ -24,11 +24,11 @@ def main():
   if not (ROOT/member/'Cargo.toml').exists():fail(f'miembro workspace sin Cargo.toml: {member}')
  package=json.loads((ROOT/'apps/desktop/package.json').read_text(encoding='utf-8'))
  if '@tauri-apps/plugin-sql' in package.get('dependencies',{}):fail('SQL directo expuesto al frontend')
- # Syntax-only TS/TSX pass. Prefer the workspace dependency; use global npm only as a local fallback.
+ # Run the workspace TypeScript compiler instead of depending on unstable compiler API enums.
  ts_files=[str(p) for p in (ROOT/'apps/desktop/src').rglob('*') if p.suffix in {'.ts','.tsx'} and not p.name.endswith('.d.ts')]
- js="""const fs=require('fs');const cp=require('child_process');let ts;try{ts=require('typescript')}catch(first){try{const root=cp.execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim();ts=require(root+'/typescript')}catch(second){console.error('TypeScript no está instalado: ejecute npm ci antes de verify_release.py');process.exit(2)}}let bad=0;for(const f of process.argv.slice(1)){const s=fs.readFileSync(f,'utf8');const r=ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext},reportDiagnostics:true,fileName:f});for(const d of r.diagnostics||[]){if(d.category===ts.DiagnosticCategory.Error){bad++;console.error(f+': '+ts.flattenDiagnosticMessageText(d.messageText,' '));}}}process.exit(bad?1:0);"""
- rr=subprocess.run(['node','-e',js,*ts_files],cwd=ROOT)
- if rr.returncode:fail('falló smoke-check TypeScript/TSX')
+ npm='npm.cmd' if sys.platform.startswith('win') else 'npm'
+ rr=subprocess.run([npm,'exec','--workspace','@ledgeria/desktop','--','tsc','--noEmit','--project','tsconfig.json'],cwd=ROOT)
+ if rr.returncode:fail('falló type-check TypeScript/TSX')
  print(f'Release readiness OK: {len(migrations)} migrations, {len(ts_files)} TS/TSX files, fiscal PA {meta["version"]}')
  print('Nota: cargo/rustc y build Tauri deben ejecutarse en CI/toolchain completo.')
  return 0
