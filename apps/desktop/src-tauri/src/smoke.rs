@@ -16,7 +16,7 @@ use ledgeria_reporting_application::{ReportRange, ReportingService};
 
 const SMOKE_AMOUNT_MINOR: i64 = 50_000;
 const SMOKE_DATE: &str = "2026-01-15";
-const SMOKE_PASSPHRASE: &str = "Ledgeria-Smoke-2026!";
+const SMOKE_PASSPHRASE: &str = "KenjiBalance-Smoke-2026!";
 
 pub fn run_smoke_test() -> Result<String, String> {
     let root = smoke_root();
@@ -36,14 +36,14 @@ pub fn run_smoke_test() -> Result<String, String> {
 }
 
 fn run_smoke_test_at(root: &Path) -> Result<String, String> {
-    let database_path = root.join("ledgeria-smoke.sqlite3");
+    let database_path = root.join("kenjibalance-smoke.sqlite3");
     let document_root = root.join("documents");
-    let backup_path = root.join("ledgeria-smoke.ldgbackup");
+    let backup_path = root.join("kenjibalance-smoke.ldgbackup");
 
     let mut database = Database::open(&database_path).map_err(|error| error.to_string())?;
     require(database.schema_version().map_err(|error| error.to_string())? == 7, "schema_version != 7")?;
     let workspace = database
-        .create_local_workspace("Ledgeria Smoke Test")
+        .create_local_workspace("KenjiBalance Smoke Test")
         .map_err(|error| error.to_string())?;
     drop(database);
 
@@ -165,7 +165,7 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     )?;
 
     Ok(format!(
-        "LEDGERIA_SMOKE_TEST_OK schema=7 organization={} amount_minor={} backup=verified_restored",
+        "KENJIBALANCE_SMOKE_TEST_OK schema=7 organization={} amount_minor={} backup=verified_restored",
         workspace.organization_id, SMOKE_AMOUNT_MINOR
     ))
 }
@@ -175,7 +175,7 @@ fn smoke_root() -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    std::env::temp_dir().join(format!("ledgeria-smoke-{}-{nanos}", std::process::id()))
+    std::env::temp_dir().join(format!("kenjibalance-smoke-{}-{nanos}", std::process::id()))
 }
 
 fn account_id(accounts: &[ledgeria_accounting_domain::Account], code: &str) -> Result<String, String> {

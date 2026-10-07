@@ -1,4 +1,4 @@
-name: Ledgeria CI
+name: KenjiBalance CI
 
 on:
   push:
@@ -81,7 +81,7 @@ jobs:
         run: |
           cargo run \
             --release \
-            -p ledgeria-desktop \
-            --bin ledgeria \
+            -p kenjibalance-desktop \
+            --bin kenjibalance \
             -- \
             --smoke-test

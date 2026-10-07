@@ -1,4 +1,4 @@
-name: ledgeria-release-candidate
+name: kenjibalance-release-candidate
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ledgeria-release-${{ github.ref }}
+  group: kenjibalance-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -82,7 +82,7 @@ jobs:
       - name: Rust tests
         run: cargo test --workspace --locked
       - name: End-to-end smoke on compiled binary
-        run: cargo run --locked -p ledgeria-desktop --bin ledgeria -- --smoke-test
+        run: cargo run --locked -p kenjibalance-desktop --bin kenjibalance -- --smoke-test
 
   linux-installers:
     name: Ubuntu installers and installed E2E
@@ -120,9 +120,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          output="$(/usr/bin/ledgeria --smoke-test)"
+          output="$(/usr/bin/kenjibalance --smoke-test)"
           printf '%s\n' "$output"
-          grep -q '^LEDGERIA_SMOKE_TEST_OK ' <<<"$output"
+          grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$output"
       - name: E2E on AppImage
         shell: bash
         run: |
@@ -132,7 +132,7 @@ jobs:
           chmod +x "$appimage"
           output="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --smoke-test)"
           printf '%s\n' "$output"
-          grep -q '^LEDGERIA_SMOKE_TEST_OK ' <<<"$output"
+          grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$output"
       - name: Generate Linux checksums
         shell: bash
         run: |
@@ -142,7 +142,7 @@ jobs:
           (cd release-artifacts/linux && sha256sum * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: ledgeria-linux-x86_64
+          name: kenjibalance-linux-x86_64
           path: release-artifacts/linux
           if-no-files-found: error
 
@@ -169,9 +169,9 @@ jobs:
       - name: E2E on compiled Windows binary
         shell: pwsh
         run: |
-          $output = & target/release/ledgeria.exe --smoke-test
+          $output = & target/release/kenjibalance.exe --smoke-test
           $output
-          if (-not ($output -match '^LEDGERIA_SMOKE_TEST_OK ')) { throw 'Compiled binary smoke test failed' }
+          if (-not ($output -match '^KENJIBALANCE_SMOKE_TEST_OK ')) { throw 'Compiled binary smoke test failed' }
       - name: Install NSIS package silently
         shell: pwsh
         run: |
@@ -182,11 +182,11 @@ jobs:
       - name: E2E on installed Windows executable
         shell: pwsh
         run: |
-          $installed = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'ledgeria.exe' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $installed) { throw 'Installed Ledgeria executable not found under LOCALAPPDATA' }
+          $installed = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'kenjibalance.exe' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installed) { throw 'Installed KenjiBalance executable not found under LOCALAPPDATA' }
           $output = & $installed.FullName --smoke-test
           $output
-          if (-not ($output -match '^LEDGERIA_SMOKE_TEST_OK ')) { throw 'Installed binary smoke test failed' }
+          if (-not ($output -match '^KENJIBALANCE_SMOKE_TEST_OK ')) { throw 'Installed binary smoke test failed' }
       - name: Collect Windows installers and checksums
         shell: pwsh
         run: |
@@ -200,6 +200,44 @@ jobs:
           } | Set-Content release-artifacts/windows/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ledgeria-windows-x86_64
+          name: kenjibalance-windows-x86_64
           path: release-artifacts/windows
           if-no-files-found: error
+
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-installers, windows-installers]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: kenjibalance-linux-x86_64
+          path: release/linux
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: kenjibalance-windows-x86_64
+          path: release/windows
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p publish
+          find release/linux -maxdepth 1 -type f \( -name '*.deb' -o -name '*.AppImage' \) -exec cp {} publish/ \;
+          find release/windows -maxdepth 1 -type f \( -name '*.msi' -o -name '*setup.exe' \) -exec cp {} publish/ \;
+          cp release/linux/SHA256SUMS.txt publish/KenjiBalance_linux_SHA256SUMS.txt
+          cp release/windows/SHA256SUMS.txt publish/KenjiBalance_windows_SHA256SUMS.txt
+          ls -la publish
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" publish/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "KenjiBalance $GITHUB_REF_NAME" \
+            --generate-notes

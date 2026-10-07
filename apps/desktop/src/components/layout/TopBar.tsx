@@ -33,14 +33,14 @@ export function TopBar({ currentItem }: TopBarProps) {
 
   useEffect(() => {
     void loadContext();
-    window.addEventListener("ledgeria:context-changed", loadContext);
-    return () => window.removeEventListener("ledgeria:context-changed", loadContext);
+    window.addEventListener("kenjibalance:context-changed", loadContext);
+    return () => window.removeEventListener("kenjibalance:context-changed", loadContext);
   }, [loadContext]);
 
   return (
     <header className="topbar">
       <div className="topbar__page">
-        <span className="topbar__eyebrow">Ledgeria</span>
+        <span className="topbar__eyebrow">KenjiBalance</span>
         <h1>{currentItem.label}</h1>
       </div>
 

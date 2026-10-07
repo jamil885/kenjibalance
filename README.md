@@ -1,6 +1,6 @@
-# Ledgeria
+# KenjiBalance
 
-Ledgeria is a local-first desktop accounting and financial application initially oriented to independent professionals and small businesses in Panama.
+KenjiBalance is a local-first desktop accounting and financial application initially oriented to independent professionals and small businesses in Panama.
 
 ## Current state
 

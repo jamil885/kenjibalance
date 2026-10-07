@@ -15,7 +15,7 @@ export function OpenItemsPage({ mode }: { mode: Mode }) {
   const [busy,setBusy]=useState(false); const [error,setError]=useState<string|null>(null); const [notice,setNotice]=useState<string|null>(null);
   const refresh=useCallback(async(ws:LocalWorkspace)=>{const [a,p,i]=await Promise.all([listAccounts(ws.organizationId),mode==="receivable"?listCustomers(ws.organizationId):listSuppliers(ws.organizationId),mode==="receivable"?listReceivables(ws.organizationId):listPayables(ws.organizationId)]);setAccounts(a);setParties(p);setItems(i)},[mode]);
   useEffect(()=>{let cancelled=false;getLocalWorkspace().then(async ws=>{if(cancelled)return;setWorkspace(ws);if(ws)await refresh(ws)}).catch(e=>setError(String(e)));return()=>{cancelled=true}},[refresh]);
-  async function run(action:()=>Promise<void>,message:string){setBusy(true);setError(null);setNotice(null);try{await action();if(workspace)await refresh(workspace);setNotice(message);window.dispatchEvent(new Event("ledgeria:context-changed"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}}
+  async function run(action:()=>Promise<void>,message:string){setBusy(true);setError(null);setNotice(null);try{await action();if(workspace)await refresh(workspace);setNotice(message);window.dispatchEvent(new Event("kenjibalance:context-changed"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}}
   if(workspace===undefined)return <section className="panel accounting-loading">Cargando partidas abiertas…</section>;
   if(!workspace)return <WorkspaceRequired/>;
   const pending=items.reduce((s,x)=>s+x.pendingMinor,0); const overdue=items.filter(x=>x.status==="overdue").reduce((s,x)=>s+x.pendingMinor,0);

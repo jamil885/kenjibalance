@@ -27,7 +27,7 @@ def main():
  # Run the workspace TypeScript compiler instead of depending on unstable compiler API enums.
  ts_files=[str(p) for p in (ROOT/'apps/desktop/src').rglob('*') if p.suffix in {'.ts','.tsx'} and not p.name.endswith('.d.ts')]
  npm='npm.cmd' if sys.platform.startswith('win') else 'npm'
- rr=subprocess.run([npm,'exec','--workspace','@ledgeria/desktop','--','tsc','--noEmit','--project','tsconfig.json'],cwd=ROOT)
+ rr=subprocess.run([npm,'exec','--workspace','@kenjibalance/desktop','--','tsc','--noEmit','--project','tsconfig.json'],cwd=ROOT)
  if rr.returncode:fail('falló type-check TypeScript/TSX')
  print(f'Release readiness OK: {len(migrations)} migrations, {len(ts_files)} TS/TSX files, fiscal PA {meta["version"]}')
  print('Nota: cargo/rustc y build Tauri deben ejecutarse en CI/toolchain completo.')

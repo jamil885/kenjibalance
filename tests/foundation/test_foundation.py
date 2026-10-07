@@ -118,7 +118,7 @@ class FoundationUiTests(unittest.TestCase):
         window = config["app"]["windows"][0]
         self.assertGreaterEqual(window["minWidth"], 1000)
         self.assertGreaterEqual(window["minHeight"], 650)
-        self.assertEqual(config["identifier"], "com.ledgeria.desktop")
+        self.assertEqual(config["identifier"], "com.kenjibalance.desktop")
 
 
 if __name__ == "__main__":

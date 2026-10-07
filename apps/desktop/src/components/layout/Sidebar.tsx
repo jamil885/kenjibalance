@@ -7,7 +7,7 @@ type SidebarProps = {
   onNavigate: (path: string) => void;
 };
 
-const collapsedStorageKey = "ledgeria.sidebar.collapsed";
+const collapsedStorageKey = "kenjibalance.sidebar.collapsed";
 
 export function Sidebar({ route, onNavigate }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(collapsedStorageKey) === "true");
@@ -22,7 +22,7 @@ export function Sidebar({ route, onNavigate }: SidebarProps) {
         <div className="brand-mark" aria-hidden="true">L</div>
         {!collapsed && (
           <div className="brand-copy">
-            <strong>Ledgeria</strong>
+            <strong>KenjiBalance</strong>
             <span>Contabilidad profesional</span>
           </div>
         )}

@@ -529,7 +529,7 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .map_err(|error| format!("No se pudo resolver el directorio de datos: {error}"))?;
-            let database_path = app_data_dir.join("ledgeria.sqlite3");
+            let database_path = app_data_dir.join("kenjibalance.sqlite3");
 
             Database::initialize(&database_path)
                 .map_err(|error| format!("No se pudo inicializar la base de datos: {error}"))?;

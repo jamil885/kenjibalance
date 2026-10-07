@@ -24,7 +24,7 @@ def main() -> int:
     tauri_config = json.loads(
         (ROOT / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")
     )
-    if tauri_config["identifier"] != "com.ledgeria.desktop":
+    if tauri_config["identifier"] != "com.kenjibalance.desktop":
         raise SystemExit("Identifier Tauri inesperado")
 
     forbidden = {"accounts", "accounting_periods", "journal_entries", "journal_entry_lines"}
