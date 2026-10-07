@@ -9,7 +9,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         main = (ROOT / "apps/desktop/src-tauri/src/main.rs").read_text()
         smoke = (ROOT / "apps/desktop/src-tauri/src/smoke.rs").read_text()
         self.assertIn('argument == "--smoke-test"', main)
-        self.assertIn("LEDGERIA_SMOKE_TEST_OK", smoke)
+        self.assertIn("KENJIBALANCE_SMOKE_TEST_OK", smoke)
         self.assertIn("create_journal_entry", smoke)
         self.assertIn("post_journal_entry", smoke)
         self.assertIn(".bundle(&ReportRange", smoke)
@@ -27,7 +27,7 @@ class ReleaseCandidateTests(unittest.TestCase):
             "cargo test --workspace --locked",
             "--bundles deb,appimage",
             "--bundles nsis,msi",
-            "/usr/bin/ledgeria --smoke-test",
+            "/usr/bin/kenjibalance --smoke-test",
             "Installed binary smoke test failed",
             "SHA256SUMS.txt",
         ]:

@@ -1,5 +1,5 @@
 [package]
-name = "ledgeria-desktop"
+name = "kenjibalance-desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,11 +7,11 @@ license.workspace = true
 build = "build.rs"
 
 [lib]
-name = "ledgeria_desktop_lib"
+name = "kenjibalance_desktop_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [[bin]]
-name = "ledgeria"
+name = "kenjibalance"
 path = "src/main.rs"
 
 [build-dependencies]

@@ -1,4 +1,4 @@
-# Ledgeria — Release Candidate Build Verification
+# KenjiBalance — Release Candidate Build Verification
 
 Fecha: 2026-10-05
 
@@ -16,7 +16,7 @@ Cerrar la brecha entre el MVP fuente y un release instalable: compilar con Rust/
 - 26 archivos TS/TSX pasan el smoke-transpile sintáctico disponible.
 - Se corrigió `scripts/verify_release.py` para eliminar la ruta absoluta `/opt/nvm/.../typescript` y resolver TypeScript de forma portable.
 - Se corrigió `.github/workflows/ci.yml` para instalar dependencias frontend antes de ejecutar el verificador portable.
-- Se añadió `ledgeria --smoke-test` al binario desktop.
+- Se añadió `kenjibalance --smoke-test` al binario desktop.
 - El smoke test está diseñado para validar, dentro del binario compilado:
   1. migraciones SQLite;
   2. creación del workspace local;
@@ -29,7 +29,7 @@ Cerrar la brecha entre el MVP fuente y un release instalable: compilar con Rust/
   9. restauración del backup;
   10. reapertura de la base restaurada.
 - Se añadió `.github/workflows/release-candidate.yml` con builders nativos:
-  - Ubuntu 22.04: `.deb` + AppImage, instalación del `.deb`, E2E sobre `/usr/bin/ledgeria` y E2E de AppImage.
+  - Ubuntu 22.04: `.deb` + AppImage, instalación del `.deb`, E2E sobre `/usr/bin/kenjibalance` y E2E de AppImage.
   - Windows: MSI + NSIS, smoke del binario compilado, instalación silenciosa NSIS y E2E sobre el binario instalado.
   - Checksums SHA-256 para artefactos de ambas plataformas.
   - Rust 1.99.0, `cargo fmt`, `cargo check`, Clippy `-D warnings`, `cargo test` y frontend build.
@@ -55,16 +55,16 @@ Motivos comprobados:
 
 El release solo debe declararse compilado cuando `.github/workflows/release-candidate.yml` termine verde y produzca ambos artefactos:
 
-- `ledgeria-linux-x86_64`
-- `ledgeria-windows-x86_64`
+- `kenjibalance-linux-x86_64`
+- `kenjibalance-windows-x86_64`
 
-El log debe contener `LEDGERIA_SMOKE_TEST_OK` para:
+El log debe contener `KENJIBALANCE_SMOKE_TEST_OK` para:
 
 - binario Rust compilado;
-- `/usr/bin/ledgeria` instalado desde `.deb`;
+- `/usr/bin/kenjibalance` instalado desde `.deb`;
 - AppImage;
-- `ledgeria.exe` compilado;
-- `ledgeria.exe` instalado mediante NSIS.
+- `kenjibalance.exe` compilado;
+- `kenjibalance.exe` instalado mediante NSIS.
 
 ## Estado
 

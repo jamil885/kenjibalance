@@ -25,7 +25,7 @@ export function App() {
   const [authRequired,setAuthRequired]=useState<boolean|undefined>(undefined);
   const [unlocked,setUnlocked]=useState(false);
   useEffect(() => { let cancelled=false; Promise.all([getFoundationStatus(),getLocalWorkspace()]).then(([status,ws])=>{if(cancelled)return;setFoundationStatus(status);setWorkspace(ws);setBackendAvailable(true);if(ws){hasLocalPassword(ws.userId).then(v=>{if(!cancelled){setAuthRequired(v);setUnlocked(!v)}})}else{setAuthRequired(false);setUnlocked(true)}}).catch(()=>{if(!cancelled){setBackendAvailable(false);setWorkspace(null)}});return()=>{cancelled=true}}, []);
-  if(workspace===undefined)return <main className="startup-state" aria-live="polite"><div className="loading-ring"/><strong>Inicializando Ledgeria…</strong></main>;
+  if(workspace===undefined)return <main className="startup-state" aria-live="polite"><div className="loading-ring"/><strong>Inicializando KenjiBalance…</strong></main>;
   if(!workspace)return <OnboardingPage onCreated={ws=>{setWorkspace(ws);setAuthRequired(false);setUnlocked(true);navigate("/dashboard")}}/>;
   if(authRequired===undefined)return <main className="startup-state" aria-live="polite"><div className="loading-ring"/><strong>Verificando seguridad local…</strong></main>;
   if(authRequired&&!unlocked)return <UnlockPage workspace={workspace} onUnlocked={()=>setUnlocked(true)}/>;

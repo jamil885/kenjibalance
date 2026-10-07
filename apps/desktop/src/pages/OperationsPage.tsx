@@ -26,7 +26,7 @@ export function OperationsPage() {
   },[]);
   useEffect(()=>{let cancelled=false;getLocalWorkspace().then(async ws=>{if(cancelled)return;setWorkspace(ws);if(ws)await refresh(ws)}).catch(e=>setError(String(e)));return()=>{cancelled=true}},[refresh]);
 
-  async function run(action:()=>Promise<void>,message:string){setBusy(true);setError(null);setNotice(null);try{await action();if(workspace)await refresh(workspace);setNotice(message);window.dispatchEvent(new Event("ledgeria:context-changed"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}}
+  async function run(action:()=>Promise<void>,message:string){setBusy(true);setError(null);setNotice(null);try{await action();if(workspace)await refresh(workspace);setNotice(message);window.dispatchEvent(new Event("kenjibalance:context-changed"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}}
   if(workspace===undefined)return <section className="panel accounting-loading">Cargando operaciones…</section>;
   if(!workspace)return <WorkspaceRequired/>;
   return <div className="accounting-page operations-page">

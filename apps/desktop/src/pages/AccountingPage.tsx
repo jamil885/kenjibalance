@@ -152,7 +152,7 @@ export function AccountingPage() {
     try {
       await action();
       if (workspace) await refresh(workspace);
-      window.dispatchEvent(new Event("ledgeria:context-changed"));
+      window.dispatchEvent(new Event("kenjibalance:context-changed"));
       if (success) setNotice(success);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -173,7 +173,7 @@ export function AccountingPage() {
         const created = await createLocalWorkspace(legalName);
         setWorkspace(created);
         await refresh(created);
-        window.dispatchEvent(new Event("ledgeria:context-changed"));
+        window.dispatchEvent(new Event("kenjibalance:context-changed"));
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : String(reason));
       } finally {
@@ -244,7 +244,7 @@ function WorkspaceSetup({ busy, error, onCreate }: { busy: boolean; error: strin
   const [name, setName] = useState("");
   return (
     <div className="page-stack">
-      <section className="page-heading"><div><p className="section-kicker">Configuración local</p><h2>Crear espacio contable</h2><p>Ledgeria necesita una organización local antes de abrir libros. Esta operación no conecta servicios externos.</p></div></section>
+      <section className="page-heading"><div><p className="section-kicker">Configuración local</p><h2>Crear espacio contable</h2><p>KenjiBalance necesita una organización local antes de abrir libros. Esta operación no conecta servicios externos.</p></div></section>
       <form className="panel setup-card" onSubmit={(event) => { event.preventDefault(); void onCreate(name); }}>
         <label className="field"><span>Nombre legal / profesional</span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ej. Estudio Rivera" required /></label>
         {error && <div className="inline-alert inline-alert--error">{error}</div>}

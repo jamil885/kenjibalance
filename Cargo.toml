@@ -27,7 +27,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99.0"
 license = "Proprietary"
-authors = ["Ledgeria"]
+authors = ["KenjiBalance"]
 
 [workspace.dependencies]
 rusqlite = { version = "0.40.2", features = ["bundled"] }

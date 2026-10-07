@@ -3,7 +3,7 @@
 //! Este crate no contiene reglas contables. Su objetivo es compartir contratos
 //! de infraestructura sin introducir dependencias desde el dominio hacia la UI.
 
-pub const APP_NAME: &str = "Ledgeria";
+pub const APP_NAME: &str = "KenjiBalance";
 pub const DEFAULT_COUNTRY_CODE: &str = "PA";
 pub const DEFAULT_BASE_CURRENCY: &str = "USD";
 pub const DEFAULT_TIMEZONE: &str = "America/Panama";

@@ -15,7 +15,7 @@ import "./styles/polish.css";
 const root = document.getElementById("root");
 
 if (!root) {
-  throw new Error("No se encontró el elemento raíz de Ledgeria.");
+  throw new Error("No se encontró el elemento raíz de KenjiBalance.");
 }
 
 createRoot(root).render(
