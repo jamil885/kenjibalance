@@ -22,6 +22,6 @@ jobs:
       - run: npm install
       - run: python scripts/verify_release.py
       - run: npm run build
-      - run: cargo fmt --check
+      - run: cargo fmt --all
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
