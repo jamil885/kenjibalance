@@ -1,0 +1,205 @@
+name: ledgeria-release-candidate
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ledgeria-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-lockfiles:
+    name: Resolve dependency lockfiles
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.0"
+      - name: Resolve npm dependencies
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Resolve Cargo dependencies
+        run: cargo generate-lockfile
+      - name: Upload resolved lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: resolved-lockfiles
+          path: |
+            Cargo.lock
+            package-lock.json
+          if-no-files-found: error
+          retention-days: 14
+
+  quality:
+    name: Rust, Clippy, tests and binary smoke
+    needs: resolve-lockfiles
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: resolved-lockfiles
+          path: .
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.0"
+          components: rustfmt,clippy
+      - name: Install Linux Tauri prerequisites
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libwebkit2gtk-4.1-dev build-essential curl wget file
+          libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install frontend dependencies from resolved lockfile
+        run: npm ci
+      - name: Verify project invariants
+        run: |
+          python scripts/verify_release.py
+          python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Build frontend
+        run: npm run build
+      - name: Rust format
+        run: cargo fmt --check
+      - name: Cargo check
+        run: cargo check --workspace --all-targets --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Rust tests
+        run: cargo test --workspace --locked
+      - name: End-to-end smoke on compiled binary
+        run: cargo run --locked -p ledgeria-desktop --bin ledgeria -- --smoke-test
+
+  linux-installers:
+    name: Ubuntu installers and installed E2E
+    needs: quality
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: resolved-lockfiles
+          path: .
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.0"
+      - name: Install Linux Tauri prerequisites
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libwebkit2gtk-4.1-dev build-essential curl wget file
+          libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm ci
+      - name: Build Debian and AppImage bundles
+        run: npm run tauri -- build --bundles deb,appimage
+      - name: Install Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(find target apps -type f -path '*/bundle/deb/*.deb' -print -quit)"
+          test -n "$deb"
+          sudo apt-get install -y "$deb"
+      - name: E2E on installed Debian executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(/usr/bin/ledgeria --smoke-test)"
+          printf '%s\n' "$output"
+          grep -q '^LEDGERIA_SMOKE_TEST_OK ' <<<"$output"
+      - name: E2E on AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage="$(find target apps -type f -path '*/bundle/appimage/*.AppImage' -print -quit)"
+          test -n "$appimage"
+          chmod +x "$appimage"
+          output="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --smoke-test)"
+          printf '%s\n' "$output"
+          grep -q '^LEDGERIA_SMOKE_TEST_OK ' <<<"$output"
+      - name: Generate Linux checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts/linux
+          find target apps -type f \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) -exec cp {} release-artifacts/linux/ \;
+          (cd release-artifacts/linux && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ledgeria-linux-x86_64
+          path: release-artifacts/linux
+          if-no-files-found: error
+
+  windows-installers:
+    name: Windows installers and installed E2E
+    needs: quality
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: resolved-lockfiles
+          path: .
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.0"
+      - run: npm ci
+      - name: Build NSIS and MSI bundles
+        run: npm run tauri -- build --bundles nsis,msi
+      - name: E2E on compiled Windows binary
+        shell: pwsh
+        run: |
+          $output = & target/release/ledgeria.exe --smoke-test
+          $output
+          if (-not ($output -match '^LEDGERIA_SMOKE_TEST_OK ')) { throw 'Compiled binary smoke test failed' }
+      - name: Install NSIS package silently
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path target,apps -Filter '*setup.exe' -Recurse -File | Select-Object -First 1
+          if (-not $installer) { throw 'NSIS installer not found' }
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "NSIS exited with $($process.ExitCode)" }
+      - name: E2E on installed Windows executable
+        shell: pwsh
+        run: |
+          $installed = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'ledgeria.exe' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installed) { throw 'Installed Ledgeria executable not found under LOCALAPPDATA' }
+          $output = & $installed.FullName --smoke-test
+          $output
+          if (-not ($output -match '^LEDGERIA_SMOKE_TEST_OK ')) { throw 'Installed binary smoke test failed' }
+      - name: Collect Windows installers and checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-artifacts/windows | Out-Null
+          $bundles = Get-ChildItem -Path target,apps -Recurse -File | Where-Object { $_.Extension -eq '.msi' -or $_.Name -like '*setup.exe' }
+          if (-not $bundles) { throw 'No Windows installers were generated' }
+          foreach ($bundle in $bundles) { Copy-Item $bundle.FullName release-artifacts/windows/ }
+          Get-ChildItem release-artifacts/windows -File | ForEach-Object {
+            $hash = Get-FileHash $_.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLower())  $($_.Name)"
+          } | Set-Content release-artifacts/windows/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ledgeria-windows-x86_64
+          path: release-artifacts/windows
+          if-no-files-found: error
