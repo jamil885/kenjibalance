@@ -1,0 +1,46 @@
+[workspace]
+members = [
+  "crates/accounting-application",
+  "crates/accounting-domain",
+  "crates/operations-domain",
+  "crates/operations-application",
+  "crates/banking-domain",
+  "crates/banking-application",
+  "crates/importing-domain",
+  "crates/importing-application",
+  "crates/reporting-domain",
+  "crates/reporting-application",
+  "crates/exporting-domain",
+  "crates/exporting-application",
+  "crates/fiscal-domain",
+  "crates/fiscal-application",
+  "crates/reliability-domain",
+  "crates/reliability-application",
+  "apps/desktop/src-tauri",
+  "crates/persistence-sqlite",
+  "crates/shared-kernel",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.0"
+license = "Proprietary"
+authors = ["Ledgeria"]
+
+[workspace.dependencies]
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2" }
+tauri-build = { version = "2" }
+thiserror = "2"
+csv = "1.4.0"
+calamine = "0.36.1"
+sha2 = "0.10"
+tauri-plugin-dialog = "2"
+rust_xlsxwriter = "0.90"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+tar = "0.4"

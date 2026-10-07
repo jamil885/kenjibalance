@@ -1,0 +1,23 @@
+{
+  "name": "ledgeria",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @ledgeria/desktop",
+    "build": "npm run build --workspace @ledgeria/desktop",
+    "tauri": "npm run tauri --workspace @ledgeria/desktop --",
+    "test:foundation": "python3 -m unittest discover -s tests/foundation -p 'test_*.py' -v",
+    "verify:foundation": "python3 scripts/verify_foundation.py",
+    "test:accounting": "python3 -m unittest discover -s tests/accounting -p 'test_*.py' -v",
+    "test:python": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+    "verify:phase2": "python3 scripts/verify_phase2.py",
+    "verify:release": "python3 scripts/verify_release.py",
+    "verify:phase4": "python3 scripts/verify_phase4.py"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}
