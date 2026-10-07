@@ -53,18 +53,18 @@ fn statement_rows(
     };
 
     let sql = format!(
-        "SELECT a.account_type, a.id, a.code, a.name, a.normal_balance,\
-                COALESCE(SUM(l.debit_minor), 0), COALESCE(SUM(l.credit_minor), 0)\
-         FROM accounts a\
-         JOIN journal_entry_lines l\
-           ON l.organization_id = a.organization_id AND l.account_id = a.id\
-         JOIN journal_entries e\
-           ON e.organization_id = l.organization_id AND e.id = l.journal_entry_id\
-         WHERE a.organization_id = ?1\
-           AND a.account_type IN ({})\
-           AND e.status IN ('posted', 'reversed')\
-           AND {}\
-         GROUP BY a.account_type, a.id, a.code, a.name, a.normal_balance\
+        "SELECT a.account_type, a.id, a.code, a.name, a.normal_balance, \
+                COALESCE(SUM(l.debit_minor), 0), COALESCE(SUM(l.credit_minor), 0) \
+         FROM accounts a \
+         JOIN journal_entry_lines l \
+           ON l.organization_id = a.organization_id AND l.account_id = a.id \
+         JOIN journal_entries e \
+           ON e.organization_id = l.organization_id AND e.id = l.journal_entry_id \
+         WHERE a.organization_id = ?1 \
+           AND a.account_type IN ({}) \
+           AND e.status IN ('posted', 'reversed') \
+           AND {} \
+         GROUP BY a.account_type, a.id, a.code, a.name, a.normal_balance \
          ORDER BY a.code COLLATE NOCASE",
         placeholders, date_predicate
     );
@@ -209,44 +209,44 @@ impl ReportingRepository for SqliteReportingRepository {
         // it explicitly unclassified instead of selecting an arbitrary line.
         let mut statement = connection
             .prepare(
-                "WITH cash_accounts AS (\
-                     SELECT organization_id, ledger_account_id account_id\
-                     FROM bank_accounts\
-                     WHERE account_type IN ('checking', 'savings', 'cash')\
-                 ), entry_cash AS (\
-                     SELECT e.id entry_id, SUM(l.debit_minor - l.credit_minor) cash_delta\
-                     FROM journal_entries e\
-                     JOIN journal_entry_lines l\
-                       ON l.organization_id=e.organization_id AND l.journal_entry_id=e.id\
-                     JOIN cash_accounts ca\
-                       ON ca.organization_id=l.organization_id AND ca.account_id=l.account_id\
-                     WHERE e.organization_id=?1\
-                       AND e.status IN ('posted','reversed')\
-                       AND e.entry_date BETWEEN ?2 AND ?3\
-                     GROUP BY e.id\
-                 ), counterpart_roles AS (\
-                     SELECT e.id entry_id, r.role\
-                     FROM journal_entries e\
-                     JOIN journal_entry_lines x\
-                       ON x.organization_id=e.organization_id AND x.journal_entry_id=e.id\
-                     LEFT JOIN cash_accounts ca\
-                       ON ca.organization_id=x.organization_id AND ca.account_id=x.account_id\
-                     JOIN cash_flow_account_roles r\
-                       ON r.organization_id=x.organization_id AND r.account_id=x.account_id\
-                     WHERE e.organization_id=?1\
-                       AND e.status IN ('posted','reversed')\
-                       AND e.entry_date BETWEEN ?2 AND ?3\
-                       AND ca.account_id IS NULL\
-                     GROUP BY e.id, r.role\
-                 ), classified AS (\
-                     SELECT ec.entry_id, ec.cash_delta,\
-                            CASE WHEN COUNT(cr.role)=1 THEN MIN(cr.role) ELSE 'unclassified' END role\
-                     FROM entry_cash ec\
-                     LEFT JOIN counterpart_roles cr ON cr.entry_id=ec.entry_id\
-                     GROUP BY ec.entry_id, ec.cash_delta\
-                 )\
-                 SELECT role, COALESCE(SUM(cash_delta),0)\
-                 FROM classified\
+                "WITH cash_accounts AS ( \
+                     SELECT organization_id, ledger_account_id account_id \
+                     FROM bank_accounts \
+                     WHERE account_type IN ('checking', 'savings', 'cash') \
+                 ), entry_cash AS ( \
+                     SELECT e.id entry_id, SUM(l.debit_minor - l.credit_minor) cash_delta \
+                     FROM journal_entries e \
+                     JOIN journal_entry_lines l \
+                       ON l.organization_id=e.organization_id AND l.journal_entry_id=e.id \
+                     JOIN cash_accounts ca \
+                       ON ca.organization_id=l.organization_id AND ca.account_id=l.account_id \
+                     WHERE e.organization_id=?1 \
+                       AND e.status IN ('posted','reversed') \
+                       AND e.entry_date BETWEEN ?2 AND ?3 \
+                     GROUP BY e.id \
+                 ), counterpart_roles AS ( \
+                     SELECT e.id entry_id, r.role \
+                     FROM journal_entries e \
+                     JOIN journal_entry_lines x \
+                       ON x.organization_id=e.organization_id AND x.journal_entry_id=e.id \
+                     LEFT JOIN cash_accounts ca \
+                       ON ca.organization_id=x.organization_id AND ca.account_id=x.account_id \
+                     JOIN cash_flow_account_roles r \
+                       ON r.organization_id=x.organization_id AND r.account_id=x.account_id \
+                     WHERE e.organization_id=?1 \
+                       AND e.status IN ('posted','reversed') \
+                       AND e.entry_date BETWEEN ?2 AND ?3 \
+                       AND ca.account_id IS NULL \
+                     GROUP BY e.id, r.role \
+                 ), classified AS ( \
+                     SELECT ec.entry_id, ec.cash_delta, \
+                            CASE WHEN COUNT(cr.role)=1 THEN MIN(cr.role) ELSE 'unclassified' END role \
+                     FROM entry_cash ec \
+                     LEFT JOIN counterpart_roles cr ON cr.entry_id=ec.entry_id \
+                     GROUP BY ec.entry_id, ec.cash_delta \
+                 ) \
+                 SELECT role, COALESCE(SUM(cash_delta),0) \
+                 FROM classified \
                  GROUP BY role",
             )
             .map_err(err)?;
@@ -333,10 +333,10 @@ impl ReportingRepository for SqliteReportingRepository {
 
         let contributions_minor: i64 = connection
             .query_row(
-                "SELECT COALESCE(SUM(amount_minor),0)\
-                 FROM equity_movements\
-                 WHERE organization_id=?1\
-                   AND movement_type IN ('contribution','capital')\
+                "SELECT COALESCE(SUM(amount_minor),0) \
+                 FROM equity_movements \
+                 WHERE organization_id=?1 \
+                   AND movement_type IN ('contribution','capital') \
                    AND movement_date BETWEEN ?2 AND ?3",
                 params![range.organization_id, range.from_date, range.to_date],
                 |row| row.get(0),
@@ -344,10 +344,10 @@ impl ReportingRepository for SqliteReportingRepository {
             .map_err(err)?;
         let withdrawals_minor: i64 = connection
             .query_row(
-                "SELECT COALESCE(SUM(amount_minor),0)\
-                 FROM equity_movements\
-                 WHERE organization_id=?1\
-                   AND movement_type='withdrawal'\
+                "SELECT COALESCE(SUM(amount_minor),0) \
+                 FROM equity_movements \
+                 WHERE organization_id=?1 \
+                   AND movement_type='withdrawal' \
                    AND movement_date BETWEEN ?2 AND ?3",
                 params![range.organization_id, range.from_date, range.to_date],
                 |row| row.get(0),
@@ -376,11 +376,11 @@ impl ReportingRepository for SqliteReportingRepository {
     ) -> Result<(), ReportingRepositoryError> {
         self.connection()?
             .execute(
-                "INSERT INTO cash_flow_account_roles(organization_id,account_id,role,notes)\
-                 VALUES(?1,?2,?3,?4)\
-                 ON CONFLICT(organization_id,account_id) DO UPDATE SET\
-                    role=excluded.role,\
-                    notes=excluded.notes,\
+                "INSERT INTO cash_flow_account_roles(organization_id,account_id,role,notes) \
+                 VALUES(?1,?2,?3,?4) \
+                 ON CONFLICT(organization_id,account_id) DO UPDATE SET \
+                    role=excluded.role, \
+                    notes=excluded.notes, \
                     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
                 params![organization_id, account_id, role.as_str(), notes],
             )
