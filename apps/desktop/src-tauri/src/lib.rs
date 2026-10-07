@@ -344,12 +344,12 @@ fn list_bank_transactions(organization_id: String, bank_account_id: String, stat
 
 #[tauri::command]
 fn inspect_bank_import_file(file_path: String, sheet_name: Option<String>) -> Result<ImportFileInspection, String> {
-    ImportingService::default().inspect(&file_path, sheet_name.as_deref()).map_err(|e| e.to_string())
+    ImportingService.inspect(&file_path, sheet_name.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn preview_bank_import(command: PreviewBankImportFileCommand, state: State<'_, AppState>) -> Result<BankImportPreview, String> {
-    let prepared = ImportingService::default()
+    let prepared = ImportingService
         .prepare_bank_import(&command.file_path, command.sheet_name.as_deref(), &command.mapping)
         .map_err(|e| e.to_string())?;
     banking_service(&state).stage_import(StageBankImportCommand {
