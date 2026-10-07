@@ -38,7 +38,7 @@ pub fn run_smoke_test() -> Result<String, String> {
 fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     let database_path = root.join("kenjibalance-smoke.sqlite3");
     let document_root = root.join("documents");
-    let backup_path = root.join("kenjibalance-smoke.ldgbackup");
+    let backup_path = root.join("kenjibalance-smoke.kenjibackup");
 
     let mut database = Database::open(&database_path).map_err(|error| error.to_string())?;
     require(database.schema_version().map_err(|error| error.to_string())? == 7, "schema_version != 7")?;
