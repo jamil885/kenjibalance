@@ -10,6 +10,12 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::{open_configured, accounting::{insert_entry_draft, insert_lines, take_next_entry_number}};
 
+type AccountRowRaw = (String, String, String, String, Option<String>, String, String, i64, i64);
+type AssetRowRaw = (
+    String, String, String, String, i64, i64, i64, String, String, String, String, String,
+    Option<String>, Option<String>, String,
+);
+
 pub struct SqliteOperationsRepository { path: PathBuf }
 impl SqliteOperationsRepository {
     pub fn new(path: PathBuf) -> Self { Self { path } }
@@ -54,7 +60,7 @@ impl OperationsRepository for SqliteOperationsRepository {
         let connection=self.connection()?; let mut result=Vec::new();
         for id in account_ids {
             if result.iter().any(|a: &Account| &a.id == id) { continue; }
-            let raw: Option<(String,String,String,String,Option<String>,String,String,i64,i64)> = connection.query_row(
+            let raw: Option<AccountRowRaw> = connection.query_row(
                 "SELECT id,organization_id,code,name,parent_account_id,account_type,normal_balance,is_postable,is_active FROM accounts WHERE organization_id=?1 AND id=?2",
                 params![organization_id,id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?,r.get(8)?)),
             ).optional().map_err(op_error)?;
@@ -115,7 +121,7 @@ fn create_party(repo:&SqliteOperationsRepository,table:&str,command:PartyCommand
 }
 fn list_parties(repo:&SqliteOperationsRepository,table:&str,organization_id:&str)->Result<Vec<Party>,OperationsRepositoryError>{let c=repo.connection()?;let sql=format!("SELECT id,organization_id,name,tax_id,email,phone,notes,is_active FROM {table} WHERE organization_id=?1 ORDER BY name COLLATE NOCASE");let mut st=c.prepare(&sql).map_err(op_error)?;let rows=st.query_map(params![organization_id],|r|Ok(Party{id:r.get(0)?,organization_id:r.get(1)?,name:r.get(2)?,tax_id:r.get(3)?,email:r.get(4)?,phone:r.get(5)?,notes:r.get(6)?,is_active:r.get::<_,i64>(7)?!=0})).map_err(op_error)?;rows.map(|r|r.map_err(op_error)).collect()}
 
-fn load_asset_row(c:&Connection,organization_id:&str,asset_id:&str)->Result<AssetRecord,OperationsRepositoryError>{let r:(String,String,String,String,i64,i64,i64,String,String,String,String,String,Option<String>,Option<String>,String)=c.query_row("SELECT id,organization_id,acquisition_date,description,base_cost_minor,residual_value_minor,useful_life_months,depreciation_method,asset_account_id,accumulated_depreciation_account_id,settlement_account_id,acquisition_journal_entry_id,document_reference,notes,created_by FROM assets WHERE organization_id=?1 AND id=?2",params![organization_id,asset_id],|x|Ok((x.get(0)?,x.get(1)?,x.get(2)?,x.get(3)?,x.get(4)?,x.get(5)?,x.get(6)?,x.get(7)?,x.get(8)?,x.get(9)?,x.get(10)?,x.get(11)?,x.get(12)?,x.get(13)?,x.get(14)?))).map_err(op_error)?;Ok(AssetRecord{id:r.0,organization_id:r.1,acquisition_date:AccountingDate::parse(r.2).map_err(op_domain_error)?,description:r.3,cost_minor:r.4,residual_value_minor:r.5,useful_life_months:r.6,depreciation_method:if r.7=="straight_line"{DepreciationMethod::StraightLine}else{return Err(OperationsRepositoryError::new("método de depreciación inválido"));},asset_account_id:r.8,accumulated_depreciation_account_id:r.9,settlement_account_id:r.10,acquisition_journal_entry_id:r.11,document_reference:r.12,notes:r.13,created_by:r.14})}
+fn load_asset_row(c:&Connection,organization_id:&str,asset_id:&str)->Result<AssetRecord,OperationsRepositoryError>{let r:AssetRowRaw=c.query_row("SELECT id,organization_id,acquisition_date,description,base_cost_minor,residual_value_minor,useful_life_months,depreciation_method,asset_account_id,accumulated_depreciation_account_id,settlement_account_id,acquisition_journal_entry_id,document_reference,notes,created_by FROM assets WHERE organization_id=?1 AND id=?2",params![organization_id,asset_id],|x|Ok((x.get(0)?,x.get(1)?,x.get(2)?,x.get(3)?,x.get(4)?,x.get(5)?,x.get(6)?,x.get(7)?,x.get(8)?,x.get(9)?,x.get(10)?,x.get(11)?,x.get(12)?,x.get(13)?,x.get(14)?))).map_err(op_error)?;Ok(AssetRecord{id:r.0,organization_id:r.1,acquisition_date:AccountingDate::parse(r.2).map_err(op_domain_error)?,description:r.3,cost_minor:r.4,residual_value_minor:r.5,useful_life_months:r.6,depreciation_method:if r.7=="straight_line"{DepreciationMethod::StraightLine}else{return Err(OperationsRepositoryError::new("método de depreciación inválido"));},asset_account_id:r.8,accumulated_depreciation_account_id:r.9,settlement_account_id:r.10,acquisition_journal_entry_id:r.11,document_reference:r.12,notes:r.13,created_by:r.14})}
 
 fn list_open_items(c:&Connection,view:&str,party_table:&str,party_fk:&str,organization_id:&str)->Result<Vec<OpenItemRecord>,OperationsRepositoryError>{let sql=format!("SELECT v.id,v.organization_id,v.{party_fk},p.name,v.document_reference,v.issue_date,v.due_date,v.concept,v.base_amount_minor,v.base_tax_minor,v.base_total_minor,v.paid_minor,v.pending_minor,v.computed_status,v.journal_entry_id FROM {view} v JOIN {party_table} p ON p.organization_id=v.organization_id AND p.id=v.{party_fk} WHERE v.organization_id=?1 ORDER BY v.due_date,v.issue_date");let mut st=c.prepare(&sql).map_err(op_error)?;let rows=st.query_map(params![organization_id],open_item_from_row).map_err(op_error)?;rows.map(|r|r.map_err(op_error).and_then(open_item_from_raw)).collect()}
 fn load_open_item(c:&Connection,view:&str,party_table:&str,party_fk:&str,organization_id:&str,id:&str)->Result<OpenItemRecord,OperationsRepositoryError>{let sql=format!("SELECT v.id,v.organization_id,v.{party_fk},p.name,v.document_reference,v.issue_date,v.due_date,v.concept,v.base_amount_minor,v.base_tax_minor,v.base_total_minor,v.paid_minor,v.pending_minor,v.computed_status,v.journal_entry_id FROM {view} v JOIN {party_table} p ON p.organization_id=v.organization_id AND p.id=v.{party_fk} WHERE v.organization_id=?1 AND v.id=?2");let raw=c.query_row(&sql,params![organization_id,id],open_item_from_row).map_err(op_error)?;open_item_from_raw(raw)}
