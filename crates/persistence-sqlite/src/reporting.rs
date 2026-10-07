@@ -48,8 +48,8 @@ fn statement_rows(
 
     let date_predicate = match window {
         BalanceWindow::Period => "e.entry_date BETWEEN ?2 AND ?3",
-        BalanceWindow::BeforePeriod => "e.entry_date < ?2",
-        BalanceWindow::AsOf => "e.entry_date <= ?3",
+        BalanceWindow::BeforePeriod => "e.entry_date < ?2 AND ?2 <= ?3",
+        BalanceWindow::AsOf => "e.entry_date <= ?3 AND ?2 <= ?3",
     };
 
     let sql = format!(
