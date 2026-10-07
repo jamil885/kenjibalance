@@ -19,7 +19,7 @@ export function Sidebar({ route, onNavigate }: SidebarProps) {
   return (
     <aside className={collapsed ? "sidebar sidebar--collapsed" : "sidebar"}>
       <div className="sidebar__brand">
-        <div className="brand-mark" aria-hidden="true">L</div>
+        <div className="brand-mark" aria-hidden="true">K</div>
         {!collapsed && (
           <div className="brand-copy">
             <strong>KenjiBalance</strong>
