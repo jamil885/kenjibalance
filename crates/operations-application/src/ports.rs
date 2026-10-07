@@ -38,11 +38,13 @@ pub trait OperationsRepository {
     fn list_receivables(&self, organization_id: &str) -> Result<Vec<OpenItemRecord>, OperationsRepositoryError>;
     fn load_receivable(&self, organization_id: &str, receivable_id: &str) -> Result<OpenItemRecord, OperationsRepositoryError>;
     fn receivable_account_id(&self, organization_id: &str, receivable_id: &str) -> Result<String, OperationsRepositoryError>;
+    #[allow(clippy::too_many_arguments)]
     fn commit_receivable_payment(&self, payment_id: &str, receivable: &OpenItemRecord, payment_date: &str, amount_minor: i64, settlement_account_id: &str, reference: Option<&str>, notes: Option<&str>, created_by: &str, entry: &JournalEntry) -> Result<OpenItemRecord, OperationsRepositoryError>;
 
     fn commit_payable(&self, draft: &PayableDraft, entry: &JournalEntry) -> Result<OpenItemRecord, OperationsRepositoryError>;
     fn list_payables(&self, organization_id: &str) -> Result<Vec<OpenItemRecord>, OperationsRepositoryError>;
     fn load_payable(&self, organization_id: &str, payable_id: &str) -> Result<OpenItemRecord, OperationsRepositoryError>;
     fn payable_account_id(&self, organization_id: &str, payable_id: &str) -> Result<String, OperationsRepositoryError>;
+    #[allow(clippy::too_many_arguments)]
     fn commit_payable_payment(&self, payment_id: &str, payable: &OpenItemRecord, payment_date: &str, amount_minor: i64, settlement_account_id: &str, reference: Option<&str>, notes: Option<&str>, created_by: &str, entry: &JournalEntry) -> Result<OpenItemRecord, OperationsRepositoryError>;
 }
