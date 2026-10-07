@@ -79,7 +79,7 @@ pub fn normalize_bank_table(
     table: &ParsedTable,
     mapping: &BankColumnMapping,
 ) -> Vec<NormalizedBankRow> {
-    let index: HashMap<&str, usize> = table
+    let header_index: HashMap<&str, usize> = table
         .headers
         .iter()
         .enumerate()
@@ -90,7 +90,9 @@ pub fn normalize_bank_table(
         .rows
         .iter()
         .enumerate()
-        .map(|(index, row)| normalize_row(index as i64 + 2, row, &index, mapping))
+        .map(|(row_index, row)| {
+            normalize_row(row_index as i64 + 2, row, &header_index, mapping)
+        })
         .collect()
 }
 
