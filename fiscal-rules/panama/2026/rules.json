@@ -1,0 +1,78 @@
+{
+  "metadata": {
+    "jurisdiction": "PA",
+    "tax_year": 2026,
+    "version": "2026.1",
+    "retrieved_at": "2026-10-05",
+    "authority": "Dirección General de Ingresos (DGI)",
+    "sources": [
+      {
+        "id": "dgi-income-rates",
+        "url": "https://dgi.mef.gob.pa/DInforme/Tarifa",
+        "scope": "ISR personas naturales y tarifa general personas jurídicas"
+      },
+      {
+        "id": "dgi-itbms",
+        "url": "https://dgi.mef.gob.pa/itbms/Itbms",
+        "scope": "ITBMS, umbral y tasas"
+      },
+      {
+        "id": "dgi-form-430",
+        "url": "https://dgi.mef.gob.pa/DInforme/Formulario430",
+        "scope": "Formulario 430 y periodicidad"
+      },
+      {
+        "id": "dgi-due-dates",
+        "url": "https://dgi.mef.gob.pa/DInforme/Tab-Decla",
+        "scope": "formularios y vencimientos de renta"
+      },
+      {
+        "id": "dgi-calendar-2026",
+        "url": "https://dgi.mef.gob.pa/Calendario/Calendario",
+        "scope": "calendario tributario 2026"
+      }
+    ]
+  },
+  "income_tax": {
+    "natural_person": {
+      "form_code": "2V",
+      "brackets": [
+        {
+          "up_to_minor": 1100000,
+          "rate_basis_points": 0
+        },
+        {
+          "from_exclusive_minor": 1100000,
+          "up_to_minor": 5000000,
+          "rate_basis_points": 1500
+        },
+        {
+          "from_exclusive_minor": 5000000,
+          "base_tax_minor": 585000,
+          "rate_basis_points": 2500
+        }
+      ],
+      "annual_due_month_day": "03-15"
+    },
+    "legal_entity": {
+      "general_rate_basis_points": 2500,
+      "form_code": "1V",
+      "annual_due_month_day": "03-31"
+    }
+  },
+  "itbms": {
+    "registration_threshold_annual_minor": 3600000,
+    "general_rate_basis_points": 700,
+    "special_rates_basis_points": {
+      "alcohol": 1000,
+      "lodging": 1000,
+      "tobacco": 1500
+    },
+    "form_code": "430",
+    "monthly_due_day": 15,
+    "allowed_frequencies": [
+      "monthly",
+      "quarterly"
+    ]
+  }
+}
