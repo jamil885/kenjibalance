@@ -1,0 +1,46 @@
+import { useEffect, useState } from "react";
+import { AppShell } from "../components/layout/AppShell";
+import { DashboardPage } from "../pages/DashboardPage";
+import { AccountingPage } from "../pages/AccountingPage";
+import { PlaceholderPage } from "../pages/PlaceholderPage";
+import { SettingsPage } from "../pages/SettingsPage";
+import { OperationsPage } from "../pages/OperationsPage";
+import { OpenItemsPage } from "../pages/OpenItemsPage";
+import { AssetsPage } from "../pages/AssetsPage";
+import { BankingPage } from "../pages/BankingPage";
+import { ReportsPage } from "../pages/ReportsPage";
+import { FiscalPage } from "../pages/FiscalPage";
+import { DocumentsPage } from "../pages/DocumentsPage";
+import { AuditPage } from "../pages/AuditPage";
+import { OnboardingPage } from "../pages/OnboardingPage";
+import { UnlockPage } from "../pages/UnlockPage";
+import { getFoundationStatus, getLocalWorkspace, hasLocalPassword, type FoundationStatus, type LocalWorkspace } from "../services/backend";
+import { useHashRoute } from "./useHashRoute";
+
+export function App() {
+  const { route, currentItem, navigate } = useHashRoute();
+  const [foundationStatus, setFoundationStatus] = useState<FoundationStatus | null>(null);
+  const [workspace, setWorkspace] = useState<LocalWorkspace | null | undefined>(undefined);
+  const [backendAvailable, setBackendAvailable] = useState(false);
+  const [authRequired,setAuthRequired]=useState<boolean|undefined>(undefined);
+  const [unlocked,setUnlocked]=useState(false);
+  useEffect(() => { let cancelled=false; Promise.all([getFoundationStatus(),getLocalWorkspace()]).then(([status,ws])=>{if(cancelled)return;setFoundationStatus(status);setWorkspace(ws);setBackendAvailable(true);if(ws){hasLocalPassword(ws.userId).then(v=>{if(!cancelled){setAuthRequired(v);setUnlocked(!v)}})}else{setAuthRequired(false);setUnlocked(true)}}).catch(()=>{if(!cancelled){setBackendAvailable(false);setWorkspace(null)}});return()=>{cancelled=true}}, []);
+  if(workspace===undefined)return <main className="startup-state" aria-live="polite"><div className="loading-ring"/><strong>Inicializando Ledgeria…</strong></main>;
+  if(!workspace)return <OnboardingPage onCreated={ws=>{setWorkspace(ws);setAuthRequired(false);setUnlocked(true);navigate("/dashboard")}}/>;
+  if(authRequired===undefined)return <main className="startup-state" aria-live="polite"><div className="loading-ring"/><strong>Verificando seguridad local…</strong></main>;
+  if(authRequired&&!unlocked)return <UnlockPage workspace={workspace} onUnlocked={()=>setUnlocked(true)}/>;
+  let page = <PlaceholderPage item={currentItem} />;
+  if (route === "/dashboard") page = <DashboardPage foundationStatus={foundationStatus} backendAvailable={backendAvailable} />;
+  else if (route === "/contabilidad") page = <AccountingPage />;
+  else if (route === "/operaciones") page = <OperationsPage />;
+  else if (route === "/bancos") page = <BankingPage />;
+  else if (route === "/cuentas-por-cobrar") page = <OpenItemsPage mode="receivable" />;
+  else if (route === "/cuentas-por-pagar") page = <OpenItemsPage mode="payable" />;
+  else if (route === "/activos") page = <AssetsPage />;
+  else if (route === "/reportes") page = <ReportsPage />;
+  else if (route === "/fiscal") page = <FiscalPage />;
+  else if (route === "/documentos") page = <DocumentsPage />;
+  else if (route === "/auditoria") page = <AuditPage />;
+  else if (route === "/configuracion") page = <SettingsPage />;
+  return <><a className="skip-link" href="#main-content">Saltar al contenido</a><AppShell route={route} currentItem={currentItem} onNavigate={navigate}>{page}</AppShell></>;
+}

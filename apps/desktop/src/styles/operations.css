@@ -1,0 +1,12 @@
+.operations-page { display: flex; flex-direction: column; gap: 14px; }
+.operations-help { margin-top: 10px; color: var(--text-muted); font-size: 10.5px; line-height: 1.5; }
+.open-items-grid { display: grid; grid-template-columns: minmax(360px, .9fr) minmax(0, 1.35fr); gap: 14px; align-items: start; }
+.open-items-column { display: flex; min-width: 0; flex-direction: column; gap: 14px; }
+.compact-form .form-grid { margin-bottom: 14px; }
+.operations-page .accounting-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.operations-page .data-table td { max-width: 270px; }
+.operations-page .data-table td strong { overflow-wrap: anywhere; }
+@media (max-width: 1280px) {
+  .open-items-grid { grid-template-columns: 1fr; }
+  .operations-page .accounting-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

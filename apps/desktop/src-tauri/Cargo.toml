@@ -1,0 +1,41 @@
+[package]
+name = "ledgeria-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[lib]
+name = "ledgeria_desktop_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "ledgeria"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+ledgeria-accounting-application = { path = "../../../crates/accounting-application" }
+ledgeria-accounting-domain = { path = "../../../crates/accounting-domain" }
+ledgeria-operations-domain = { path = "../../../crates/operations-domain" }
+ledgeria-operations-application = { path = "../../../crates/operations-application" }
+ledgeria-banking-domain = { path = "../../../crates/banking-domain" }
+ledgeria-banking-application = { path = "../../../crates/banking-application" }
+ledgeria-importing-domain = { path = "../../../crates/importing-domain" }
+ledgeria-importing-application = { path = "../../../crates/importing-application" }
+ledgeria-persistence-sqlite = { path = "../../../crates/persistence-sqlite" }
+ledgeria-shared-kernel = { path = "../../../crates/shared-kernel" }
+serde.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+ledgeria-reporting-domain = { path = "../../../crates/reporting-domain" }
+ledgeria-reporting-application = { path = "../../../crates/reporting-application" }
+ledgeria-exporting-domain = { path = "../../../crates/exporting-domain" }
+ledgeria-exporting-application = { path = "../../../crates/exporting-application" }
+ledgeria-fiscal-domain = { path = "../../../crates/fiscal-domain" }
+ledgeria-fiscal-application = { path = "../../../crates/fiscal-application" }
+ledgeria-reliability-domain = { path = "../../../crates/reliability-domain" }
+ledgeria-reliability-application = { path = "../../../crates/reliability-application" }
