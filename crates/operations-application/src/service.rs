@@ -268,6 +268,7 @@ impl<R: OperationsRepository> OperationsService<R> {
         Ok(self.repository.commit_payable_payment(&self.repository.new_id("app")?,&item,&command.payment_date,command.amount_minor,&command.settlement_account_id,command.reference.as_deref(),command.notes.as_deref(),&command.created_by,&entry)?)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build_entry(&self, organization_id:&str, created_by:&str, date:AccountingDate, description:&str, currency:&str, period:AccountingPeriod, accounts:&[Account], postings:Vec<(String,i64,i64,Option<String>)>)->Result<JournalEntry,OperationsApplicationError>{
         let mut lines=Vec::with_capacity(postings.len()); for (account_id,debit_minor,credit_minor,line_description) in postings { lines.push(JournalEntryLine{id:self.repository.new_id("jel")?,account_id,description:line_description,debit_minor,credit_minor,currency_code:currency.to_owned()}); }
         let entry=JournalEntry{id:self.repository.new_id("je")?,organization_id:organization_id.to_owned(),period_id:period.id.clone(),entry_number:None,date,description:description.trim().to_owned(),kind:EntryKind::Ordinary,status:EntryStatus::Draft,base_currency:currency.to_owned(),reversal_of_entry_id:None,created_by:created_by.to_owned(),lines};
