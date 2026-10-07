@@ -24,6 +24,7 @@ pub trait BankingRepository {
     fn match_candidates(&self,organization_id:&str,bank_transaction_id:&str)->Result<Vec<MatchCandidate>,BankingRepositoryError>;
     fn match_transaction(&self,organization_id:&str,bank_transaction_id:&str,journal_entry_line_id:&str,matched_by:&str)->Result<BankTransaction,BankingRepositoryError>;
     fn unmatch_transaction(&self,organization_id:&str,bank_transaction_id:&str)->Result<BankTransaction,BankingRepositoryError>;
+    #[allow(clippy::too_many_arguments)]
     fn start_reconciliation(&self,organization_id:&str,bank_account_id:&str,starts_on:&str,ends_on:&str,statement_ending_balance_minor:i64,notes:Option<&str>,created_by:&str)->Result<Reconciliation,BankingRepositoryError>;
     fn complete_reconciliation(&self,organization_id:&str,reconciliation_id:&str)->Result<Reconciliation,BankingRepositoryError>;
     fn list_reconciliations(&self,organization_id:&str,bank_account_id:&str)->Result<Vec<Reconciliation>,BankingRepositoryError>;
