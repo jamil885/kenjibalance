@@ -1,0 +1,53 @@
+name: "Publish Release"
+
+on:
+  push:
+    branches:
+      - main # O el nombre de tu rama principal (ej. master)
+
+jobs:
+  publish-tauri:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        
+          - platform: "ubuntu-22.04" # Compila para Linux
+            args: ""
+          - platform: "windows-latest" # Compila para Windows
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: install dependencies (ubuntu only)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: install frontend dependencies
+        run: npm install # Cambia a yarn o pnpm si usas otro gestor
+
+      - name: build the app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: app-v__VERSION__ # Crea un tag automático basado en tu tauri.conf.json
+          releaseName: "App Release v__VERSION__"
+          releaseBody: "Automatized compilation from GitHub Actions."
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
