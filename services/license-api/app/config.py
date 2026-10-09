@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     otp_ttl_minutes: int = Field(default=10, ge=1, le=60)
     otp_max_attempts: int = Field(default=5, ge=1, le=20)
     otp_resend_cooldown_seconds: int = Field(default=60, ge=10, le=3600)
+    license_management_ttl_minutes: int = Field(default=15, ge=5, le=60)
 
     email_delivery: Literal["console", "disabled", "resend"] = "console"
     resend_api_key: str | None = None

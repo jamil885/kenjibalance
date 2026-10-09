@@ -16,7 +16,12 @@ from app.models.webhook_event import WebhookEvent
 from app.security.hashing import device_hash, email_hash, license_key_hash, normalize_email
 from app.security.signing import TokenSigner
 from app.services.license_crypto import LicenseKeyCipher
-from app.services.lemonsqueezy import LemonMeta, LemonSqueezyClient, ProviderError
+from app.services.lemonsqueezy import (
+    LemonMeta,
+    LemonSqueezyClient,
+    ProviderError,
+    ProviderRejected,
+)
 
 
 class LicenseError(Exception):
@@ -202,6 +207,8 @@ class LicenseService:
 
         try:
             activation = self.client.activate(license_key, f"{device_name.strip()} ({platform})")
+        except ProviderRejected as exc:
+            raise LicenseInvalid(str(exc)) from exc
         except ProviderError as exc:
             raise ProviderUnavailable(str(exc)) from exc
 
@@ -316,6 +323,8 @@ class LicenseService:
                 self.cipher.decrypt(license_row.provider_license_key_ciphertext),
                 device.provider_instance_id or "",
             )
+        except ProviderRejected as exc:
+            raise LicenseInvalid(str(exc)) from exc
         except ProviderError as exc:
             raise ProviderUnavailable(str(exc)) from exc
         if not validation.valid:
@@ -357,6 +366,8 @@ class LicenseService:
                 self.cipher.decrypt(license_row.provider_license_key_ciphertext),
                 device.provider_instance_id or "",
             )
+        except ProviderRejected as exc:
+            raise LicenseInvalid(str(exc)) from exc
         except ProviderError as exc:
             raise ProviderUnavailable(str(exc)) from exc
         if not result.deactivated:
@@ -378,6 +389,8 @@ class LicenseService:
                 license_id=str(license_row.id),
                 email=email,
             )
+        except ProviderRejected as exc:
+            raise LicenseInvalid(str(exc)) from exc
         except ProviderError as exc:
             raise ProviderUnavailable(str(exc)) from exc
 

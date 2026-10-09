@@ -69,6 +69,26 @@ def upgrade() -> None:
     op.create_index("ix_licenses_email_hash", "licenses", ["email_hash"])
 
     op.create_table(
+        "license_management_verifications",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("license_id", sa.Uuid(), nullable=False),
+        sa.Column("email_hash", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("device_hash", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("otp_hash", sa.LargeBinary(length=32), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["license_id"], ["licenses.id"], ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id"),
+    )
+    op.create_index(
+        "ix_license_management_verifications_license_id",
+        "license_management_verifications",
+        ["license_id"],
+    )
+
+    op.create_table(
         "devices",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("license_id", sa.Uuid(), nullable=False),
@@ -127,6 +147,11 @@ def downgrade() -> None:
     op.drop_table("license_purchases")
     op.drop_index("ix_devices_license_id", table_name="devices")
     op.drop_table("devices")
+    op.drop_index(
+        "ix_license_management_verifications_license_id",
+        table_name="license_management_verifications",
+    )
+    op.drop_table("license_management_verifications")
     op.drop_index("ix_licenses_email_hash", table_name="licenses")
     op.drop_table("licenses")
     op.drop_table("trials")

@@ -10,6 +10,10 @@ class ProviderError(RuntimeError):
     pass
 
 
+class ProviderRejected(ProviderError):
+    pass
+
+
 class LemonLicenseKey(BaseModel):
     id: int | str
     status: str
@@ -70,13 +74,19 @@ class LemonSqueezyClient:
             headers={"Accept": "application/json"},
             data=data,
         )
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {}
         if response.status_code >= 400:
-            try:
-                message = response.json().get("error") or response.text
-            except ValueError:
-                message = response.text
+            if isinstance(payload, dict) and payload.get("license_key") and payload.get("meta"):
+                return payload
+            message = payload.get("error") if isinstance(payload, dict) else None
+            message = message or response.text
+            if 400 <= response.status_code < 500:
+                raise ProviderRejected(f"Lemon Squeezy rejected the license: {message}")
             raise ProviderError(f"Lemon Squeezy license API error: {message}")
-        return response.json()
+        return payload
 
     def activate(self, license_key: str, instance_name: str) -> LemonActivationResponse:
         return LemonActivationResponse.model_validate(
