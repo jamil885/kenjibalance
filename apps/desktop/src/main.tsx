@@ -11,6 +11,7 @@ import "./styles/accounting.css";
 import "./styles/operations.css";
 import "./styles/banking.css";
 import "./styles/polish.css";
+import "./styles/license.css";
 
 const root = document.getElementById("root");
 
