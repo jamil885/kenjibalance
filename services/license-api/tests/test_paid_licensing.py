@@ -188,7 +188,8 @@ def test_extra_device_webhook_is_idempotent(
                 "status": "paid",
                 "store_id": 1,
                 "currency": "USD",
-                "first_order_item": {"variant_id": 4, "price": 5000},
+                "test_mode": True,
+                "first_order_item": {"variant_id": 4, "price": 5000, "test_mode": True},
             },
         },
     }
