@@ -104,6 +104,16 @@ fn public_key_b64() -> Option<String> {
         .or_else(|| option_env!("KENJIBALANCE_LICENSE_PUBLIC_KEY_B64").map(str::to_owned))
 }
 
+fn ensure_configuration() -> Result<(), String> {
+    if public_key_b64().is_none() {
+        return Err(
+            "CONFIGURATION_ERROR|La clave pública del servicio de licencias no está configurada."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 fn now_unix() -> Result<i64, String> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -322,6 +332,7 @@ async fn api_error(response: Response) -> String {
 }
 
 pub async fn request_trial_code(email: &str) -> Result<RequestCodeResult, String> {
+    ensure_configuration()?;
     let digest = device_digest()?;
     let response = Client::new()
         .post(format!("{}/v1/trials/request-code", api_url()))
@@ -370,6 +381,7 @@ pub async fn start_trial(
     email: &str,
     code: &str,
 ) -> Result<AccessStatus, String> {
+    ensure_configuration()?;
     let digest = device_digest()?;
     let response = Client::new()
         .post(format!("{}/v1/trials/start", api_url()))
@@ -393,6 +405,7 @@ pub async fn start_trial(
 }
 
 pub async fn refresh_trial(state_path: &Path) -> Result<AccessStatus, String> {
+    ensure_configuration()?;
     let store = read_store(state_path).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
     let lease = store
         .trial_lease
