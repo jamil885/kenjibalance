@@ -212,7 +212,7 @@ class TrialService:
         verification.verified_at = now
         if existing_trial is not None:
             self.db.commit()
-            return self._issue_lease(existing_trial, now)
+            return self._issue_lease(existing_trial, now, device_digest)
 
         trial = Trial(
             email_hash=email_value,
@@ -232,7 +232,7 @@ class TrialService:
                 "this email or device has already used a KenjiBalance trial"
             ) from exc
         self.db.refresh(trial)
-        return self._issue_lease(trial, now)
+        return self._issue_lease(trial, now, device_digest)
 
     def refresh_trial(self, lease: str, device_digest: str) -> LeaseResult:
         now = utcnow()
@@ -264,9 +264,9 @@ class TrialService:
                 self.db.commit()
             raise TrialExpired("the KenjiBalance trial has ended")
 
-        return self._issue_lease(trial, now)
+        return self._issue_lease(trial, now, device_digest)
 
-    def _issue_lease(self, trial: Trial, now: datetime) -> LeaseResult:
+    def _issue_lease(self, trial: Trial, now: datetime, device_digest: str) -> LeaseResult:
         trial_expires_at = as_utc(trial.expires_at)
         lease_expires_at = min(
             now + timedelta(hours=self.settings.trial_lease_hours),
@@ -276,6 +276,7 @@ class TrialService:
             "schema": 1,
             "type": "trial",
             "trial_id": str(trial.id),
+            "device_digest": device_digest.lower(),
             "issued_at": now.isoformat(),
             "trial_expires_at": trial_expires_at.isoformat(),
             "lease_expires_at": lease_expires_at.isoformat(),
