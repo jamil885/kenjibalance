@@ -43,6 +43,10 @@ async def lemonsqueezy_webhook(
     if event_name != "order_created":
         return {"status": "ignored"}
 
+    attributes = (payload.get("data") or {}).get("attributes") or {}
+    if attributes.get("test_mode") is not settings.lemonsqueezy_test_mode:
+        raise HTTPException(status_code=400, detail="webhook mode does not match server mode")
+
     try:
         service = LicenseService(
             db=db,

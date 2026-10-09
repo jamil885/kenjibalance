@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     lemonsqueezy_product_id: int | None = None
     lemonsqueezy_variant_id: int | None = None
     lemonsqueezy_extra_device_variant_id: int | None = None
+    lemonsqueezy_test_mode: bool = True
     extra_device_price_minor: int = Field(default=5000, ge=1)
     checkout_redirect_url: str | None = None
 

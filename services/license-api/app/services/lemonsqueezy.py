@@ -141,11 +141,16 @@ class LemonSqueezyClient:
         settings = self.settings
         if not settings.lemonsqueezy_store_id or not settings.lemonsqueezy_variant_id:
             raise ProviderError("KenjiBalance checkout is not configured")
-        attributes: dict[str, Any] = {}
+        attributes: dict[str, Any] = {
+            "test_mode": settings.lemonsqueezy_test_mode,
+            "product_options": {
+                "enabled_variants": [settings.lemonsqueezy_variant_id],
+            },
+        }
         if email:
             attributes["checkout_data"] = {"email": email}
         if settings.checkout_redirect_url:
-            attributes["product_options"] = {"redirect_url": settings.checkout_redirect_url}
+            attributes["product_options"]["redirect_url"] = settings.checkout_redirect_url
         response = self.client.post(
             "https://api.lemonsqueezy.com/v1/checkouts",
             headers=self._admin_headers(),
@@ -173,6 +178,11 @@ class LemonSqueezyClient:
             raise ProviderError("extra-device checkout is not configured")
 
         attributes: dict[str, Any] = {
+            "test_mode": settings.lemonsqueezy_test_mode,
+            "custom_price": settings.extra_device_price_minor,
+            "product_options": {
+                "enabled_variants": [settings.lemonsqueezy_extra_device_variant_id],
+            },
             "checkout_data": {
                 "email": email,
                 "custom": {
@@ -180,10 +190,10 @@ class LemonSqueezyClient:
                     "license_id": license_id,
                     "quantity": 1,
                 },
-            }
+            },
         }
         if settings.checkout_redirect_url:
-            attributes["product_options"] = {"redirect_url": settings.checkout_redirect_url}
+            attributes["product_options"]["redirect_url"] = settings.checkout_redirect_url
 
         response = self.client.post(
             "https://api.lemonsqueezy.com/v1/checkouts",

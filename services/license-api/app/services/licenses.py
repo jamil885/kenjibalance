@@ -410,6 +410,7 @@ class LicenseService:
             or attributes.get("store_id") != self.settings.lemonsqueezy_store_id
             or item.get("variant_id") != self.settings.lemonsqueezy_extra_device_variant_id
             or item.get("price") != self.settings.extra_device_price_minor
+            or bool(item.get("test_mode")) != self.settings.lemonsqueezy_test_mode
         ):
             raise LicenseInvalid("extra-device order does not match the configured product")
 
