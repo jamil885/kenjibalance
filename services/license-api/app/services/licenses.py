@@ -427,7 +427,12 @@ class LicenseService:
         if existing_event is not None:
             return
 
-        license_row = self.db.get(License, license_id)
+        if int(custom.get("quantity") or 0) != 1:
+            raise LicenseInvalid("extra-device orders must add exactly one device")
+
+        license_row = self.db.scalar(
+            select(License).where(License.id == license_id).with_for_update()
+        )
         if license_row is None or license_row.status != "ACTIVE":
             raise LicenseInvalid("target license was not found")
 

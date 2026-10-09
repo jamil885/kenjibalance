@@ -2,6 +2,8 @@ name: License API
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "services/license-api/**"
       - ".github/workflows/license-api.yml"
