@@ -56,3 +56,12 @@ class ExtraDeviceCheckoutRequest(BaseModel):
 class ExtraDeviceCheckoutResponse(BaseModel):
     status: str = "CHECKOUT_READY"
     checkout_url: str
+
+
+class PurchaseCheckoutRequest(BaseModel):
+    email: EmailStr | None = None
+
+
+class PurchaseCheckoutResponse(BaseModel):
+    status: str = "CHECKOUT_READY"
+    checkout_url: str

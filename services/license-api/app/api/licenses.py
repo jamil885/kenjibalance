@@ -12,6 +12,8 @@ from app.schemas.license import (
     ExtraDeviceCheckoutRequest,
     ExtraDeviceCheckoutResponse,
     LicenseAccessResponse,
+    PurchaseCheckoutRequest,
+    PurchaseCheckoutResponse,
     ValidateLicenseRequest,
 )
 from app.security.signing import TokenSigner
@@ -88,6 +90,24 @@ def deactivate_license(
     except LicenseError as exc:
         _raise_license_error(exc)
     return DeactivateLicenseResponse()
+
+
+
+@router.post("/purchase-checkout", response_model=PurchaseCheckoutResponse)
+def purchase_checkout(
+    payload: PurchaseCheckoutRequest,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PurchaseCheckoutResponse:
+    try:
+        url = _service(db, settings).client.create_base_checkout(
+            email=str(payload.email) if payload.email else None
+        )
+    except LicenseError as exc:
+        _raise_license_error(exc)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return PurchaseCheckoutResponse(checkout_url=url)
 
 
 @router.post("/extra-device-checkout", response_model=ExtraDeviceCheckoutResponse)

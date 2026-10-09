@@ -102,7 +102,7 @@ export function App() {
   }, [accessStatus]);
 
   useEffect(() => {
-    if (accessStatus?.status !== "TRIAL_ACTIVE") return;
+    if (accessStatus?.status !== "TRIAL_ACTIVE" && accessStatus?.status !== "LICENSE_ACTIVE") return;
 
     let cancelled = false;
     Promise.all([getFoundationStatus(), getLocalWorkspace()])
@@ -144,7 +144,7 @@ export function App() {
     );
   }
 
-  if (accessStatus.status !== "TRIAL_ACTIVE") {
+  if (accessStatus.status !== "TRIAL_ACTIVE" && accessStatus.status !== "LICENSE_ACTIVE") {
     return <AccessGatePage status={accessStatus} onAccessGranted={setAccessStatus} />;
   }
 

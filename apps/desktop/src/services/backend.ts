@@ -528,7 +528,9 @@ export type AccessStatusCode =
   | "TRIAL_ACTIVE"
   | "TRIAL_EXPIRED"
   | "ONLINE_REQUIRED"
-  | "CONFIGURATION_ERROR";
+  | "CONFIGURATION_ERROR"
+  | "LICENSE_ACTIVE"
+  | "LICENSE_REACTIVATION_REQUIRED";
 
 export type AccessStatus = {
   status: AccessStatusCode;
@@ -561,3 +563,19 @@ export async function startTrialAccess(
 export async function refreshTrialAccess(): Promise<AccessStatus> {
   return invoke<AccessStatus>("refresh_trial_access");
 }
+
+
+export type LicenseDeviceSummary = { id: string; name: string; platform: string };
+export type PaidActivationResult = {
+  status: "LICENSE_ACTIVE" | "DEVICE_LIMIT_REACHED";
+  access: AccessStatus | null;
+  active: number | null;
+  limit: number | null;
+  devices: LicenseDeviceSummary[];
+};
+export async function activatePaidLicense(email:string,licenseKey:string,deviceName?:string):Promise<PaidActivationResult>{return invoke<PaidActivationResult>("activate_paid_license",{email,licenseKey,deviceName:deviceName??null});}
+export async function validatePaidLicense():Promise<AccessStatus>{return invoke<AccessStatus>("validate_paid_license");}
+export async function deactivateCurrentPaidLicense():Promise<AccessStatus>{return invoke<AccessStatus>("deactivate_current_paid_license");}
+export async function createPurchaseCheckout(email?:string):Promise<string>{return invoke<string>("create_purchase_checkout",{email:email??null});}
+export async function createExtraDeviceCheckout(email:string,licenseKey:string):Promise<string>{return invoke<string>("create_extra_device_checkout",{email,licenseKey});}
+export async function openCheckoutUrl(url:string):Promise<void>{return invoke("open_checkout_url",{url});}

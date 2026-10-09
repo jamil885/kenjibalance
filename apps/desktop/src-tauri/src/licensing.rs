@@ -1,15 +1,18 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use chrono::{DateTime, Utc};
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-use reqwest::{Client, Response};
+use reqwest::{Client, Response, Url};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 const CLOCK_SKEW_TOLERANCE_SECONDS: i64 = 300;
 
@@ -25,6 +28,9 @@ pub struct AccessStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct AccessStore {
     trial_lease: Option<String>,
+    license_certificate: Option<String>,
+    device_token: Option<String>,
+    installation_id: Option<String>,
     last_observed_unix: Option<i64>,
 }
 
@@ -38,6 +44,20 @@ struct TrialClaims {
     issued_at: String,
     trial_expires_at: String,
     lease_expires_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LicenseClaims {
+    schema: u8,
+    #[serde(rename = "type")]
+    token_type: String,
+    product: String,
+    generation: u32,
+    license_id: String,
+    device_id: String,
+    device_digest: String,
+    issued_at: String,
+    license_type: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +98,57 @@ struct TrialLeaseApiResponse {
     lease: String,
 }
 
+#[derive(Debug, Serialize)]
+struct ActivateLicenseBody<'a> {
+    email: &'a str,
+    license_key: &'a str,
+    device_digest: &'a str,
+    installation_id: &'a str,
+    device_name: &'a str,
+    platform: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct ValidateLicenseBody<'a> {
+    device_token: &'a str,
+    device_digest: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct LicenseAccessApiResponse {
+    status: String,
+    license_id: String,
+    device_id: String,
+    device_token: String,
+    certificate: String,
+    device_limit: usize,
+    active_devices: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct CheckoutBody<'a> {
+    email: Option<&'a str>,
+}
+
+#[derive(Debug, Serialize)]
+struct ExtraCheckoutBody<'a> {
+    email: &'a str,
+    license_key: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct CheckoutApiResponse {
+    checkout_url: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSummary {
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct ApiErrorEnvelope {
     detail: ApiErrorDetail,
@@ -87,6 +158,19 @@ struct ApiErrorEnvelope {
 struct ApiErrorDetail {
     code: String,
     message: String,
+    active: Option<usize>,
+    limit: Option<usize>,
+    devices: Option<Vec<DeviceSummary>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaidActivationResult {
+    pub status: String,
+    pub access: Option<AccessStatus>,
+    pub active: Option<usize>,
+    pub limit: Option<usize>,
+    pub devices: Vec<DeviceSummary>,
 }
 
 fn api_url() -> String {
@@ -126,7 +210,7 @@ fn now_unix() -> Result<i64, String> {
 fn parse_unix(value: &str) -> Result<i64, String> {
     DateTime::parse_from_rfc3339(value)
         .map(|date| date.with_timezone(&Utc).timestamp())
-        .map_err(|_| "El certificado de prueba contiene una fecha inválida.".to_string())
+        .map_err(|_| "El certificado contiene una fecha inválida.".to_string())
 }
 
 fn read_store(path: &Path) -> Result<AccessStore, String> {
@@ -148,6 +232,15 @@ fn write_store(path: &Path, store: &AccessStore) -> Result<(), String> {
         .map_err(|error| format!("No se pudo serializar el estado de acceso: {error}"))?;
     fs::write(path, content)
         .map_err(|error| format!("No se pudo guardar el estado de acceso: {error}"))
+}
+
+fn installation_id(store: &mut AccessStore) -> String {
+    if let Some(value) = store.installation_id.clone() {
+        return value;
+    }
+    let value = Uuid::new_v4().to_string();
+    store.installation_id = Some(value.clone());
+    value
 }
 
 #[cfg(target_os = "linux")]
@@ -198,27 +291,26 @@ pub fn device_digest() -> Result<String, String> {
     Ok(encoded)
 }
 
-fn verify_trial_lease(token: &str) -> Result<TrialClaims, String> {
+fn decode_signed<T: DeserializeOwned>(token: &str) -> Result<T, String> {
     let public_key = public_key_b64().ok_or_else(|| {
         "La clave pública del servicio de licencias no está configurada.".to_string()
     })?;
     let mut parts = token.split('.');
     if parts.next() != Some("kb1") {
-        return Err("El certificado de prueba usa una versión desconocida.".to_string());
+        return Err("El certificado usa una versión desconocida.".to_string());
     }
     let payload_encoded = parts
         .next()
-        .ok_or_else(|| "El certificado de prueba está incompleto.".to_string())?;
+        .ok_or_else(|| "El certificado está incompleto.".to_string())?;
     let signature_encoded = parts
         .next()
-        .ok_or_else(|| "El certificado de prueba está incompleto.".to_string())?;
+        .ok_or_else(|| "El certificado está incompleto.".to_string())?;
     if parts.next().is_some() {
-        return Err("El certificado de prueba está mal formado.".to_string());
+        return Err("El certificado está mal formado.".to_string());
     }
-
     let payload = URL_SAFE_NO_PAD
         .decode(payload_encoded)
-        .map_err(|_| "El certificado de prueba está mal codificado.".to_string())?;
+        .map_err(|_| "El certificado está mal codificado.".to_string())?;
     let signature_bytes = URL_SAFE_NO_PAD
         .decode(signature_encoded)
         .map_err(|_| "La firma del certificado está mal codificada.".to_string())?;
@@ -234,13 +326,32 @@ fn verify_trial_lease(token: &str) -> Result<TrialClaims, String> {
         .map_err(|_| "La firma Ed25519 no tiene el tamaño esperado.".to_string())?;
     verifying_key
         .verify(&payload, &signature)
-        .map_err(|_| "La firma del certificado de prueba no es válida.".to_string())?;
+        .map_err(|_| "La firma del certificado no es válida.".to_string())?;
+    serde_json::from_slice(&payload)
+        .map_err(|_| "El contenido del certificado no es válido.".to_string())
+}
 
-    let claims: TrialClaims = serde_json::from_slice(&payload)
-        .map_err(|_| "El contenido del certificado de prueba no es válido.".to_string())?;
+fn verify_trial_lease(token: &str) -> Result<TrialClaims, String> {
+    let claims: TrialClaims = decode_signed(token)?;
     if claims.schema != 1 || claims.token_type != "trial" || claims.trial_id.is_empty() {
         return Err("El certificado no corresponde a una prueba de KenjiBalance.".to_string());
     }
+    Ok(claims)
+}
+
+fn verify_license_certificate(token: &str) -> Result<LicenseClaims, String> {
+    let claims: LicenseClaims = decode_signed(token)?;
+    if claims.schema != 1
+        || claims.token_type != "license"
+        || claims.product != "kenjibalance"
+        || claims.generation != 1
+        || claims.license_type != "perpetual"
+        || claims.license_id.is_empty()
+        || claims.device_id.is_empty()
+    {
+        return Err("El certificado no corresponde a una licencia de KenjiBalance 1.".to_string());
+    }
+    let _ = parse_unix(&claims.issued_at)?;
     Ok(claims)
 }
 
@@ -253,11 +364,48 @@ fn configuration_error(message: String) -> AccessStatus {
     }
 }
 
+fn paid_status(store: &AccessStore) -> Option<AccessStatus> {
+    let certificate = store.license_certificate.as_deref()?;
+    let claims = match verify_license_certificate(certificate) {
+        Ok(claims) => claims,
+        Err(error) => {
+            return Some(AccessStatus {
+                status: "LICENSE_REACTIVATION_REQUIRED".to_string(),
+                trial_expires_at: None,
+                lease_expires_at: None,
+                message: Some(error),
+            })
+        }
+    };
+    let local_digest = match device_digest() {
+        Ok(value) => value,
+        Err(error) => return Some(configuration_error(error)),
+    };
+    if claims.device_digest != local_digest {
+        return Some(AccessStatus {
+            status: "LICENSE_REACTIVATION_REQUIRED".to_string(),
+            trial_expires_at: None,
+            lease_expires_at: None,
+            message: Some("La licencia local pertenece a otro dispositivo.".to_string()),
+        });
+    }
+    Some(AccessStatus {
+        status: "LICENSE_ACTIVE".to_string(),
+        trial_expires_at: None,
+        lease_expires_at: None,
+        message: None,
+    })
+}
+
 pub fn access_status(state_path: &Path) -> AccessStatus {
     let mut store = match read_store(state_path) {
         Ok(store) => store,
         Err(error) => return configuration_error(error),
     };
+    if let Some(status) = paid_status(&store) {
+        return status;
+    }
+
     let Some(lease) = store.trial_lease.as_deref() else {
         return AccessStatus {
             status: "TRIAL_REQUIRED".to_string(),
@@ -289,7 +437,6 @@ pub fn access_status(state_path: &Path) -> AccessStatus {
             message: Some("Este certificado de prueba pertenece a otro dispositivo.".to_string()),
         };
     }
-
     let now = match now_unix() {
         Ok(value) => value,
         Err(error) => return configuration_error(error),
@@ -306,7 +453,6 @@ pub fn access_status(state_path: &Path) -> AccessStatus {
         Ok(value) => value,
         Err(error) => return configuration_error(error),
     };
-
     let minimum_reasonable_time = store.last_observed_unix.unwrap_or(issued_at).max(issued_at);
     if now + CLOCK_SKEW_TOLERANCE_SECONDS < minimum_reasonable_time {
         return AccessStatus {
@@ -332,7 +478,6 @@ pub fn access_status(state_path: &Path) -> AccessStatus {
             message: Some("La prueba necesita verificarse por Internet para continuar.".to_string()),
         };
     }
-
     store.last_observed_unix = Some(store.last_observed_unix.unwrap_or(now).max(now));
     let _ = write_store(state_path, &store);
     AccessStatus {
@@ -356,10 +501,7 @@ pub async fn request_trial_code(email: &str) -> Result<RequestCodeResult, String
     let digest = device_digest()?;
     let response = Client::new()
         .post(format!("{}/v1/trials/request-code", api_url()))
-        .json(&RequestCodeBody {
-            email,
-            device_digest: &digest,
-        })
+        .json(&RequestCodeBody { email, device_digest: &digest })
         .send()
         .await
         .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
@@ -372,7 +514,7 @@ pub async fn request_trial_code(email: &str) -> Result<RequestCodeResult, String
         .map_err(|error| format!("SERVER_ERROR|Respuesta inválida del servicio: {error}"))
 }
 
-fn persist_api_lease(state_path: &Path, response: &TrialLeaseApiResponse) -> Result<AccessStatus, String> {
+fn persist_trial_lease(state_path: &Path, response: &TrialLeaseApiResponse) -> Result<AccessStatus, String> {
     if response.status != "TRIAL_ACTIVE" || response.trial_id.is_empty() {
         return Err("SERVER_ERROR|El servicio devolvió un estado de prueba inesperado.".to_string());
     }
@@ -381,17 +523,13 @@ fn persist_api_lease(state_path: &Path, response: &TrialLeaseApiResponse) -> Res
     if claims.trial_expires_at != response.trial_expires_at
         || claims.lease_expires_at != response.lease_expires_at
     {
-        return Err("INVALID_CERTIFICATE|El certificado no coincide con la respuesta del servidor.".to_string());
+        return Err("INVALID_CERTIFICATE|El certificado no coincide con el servidor.".to_string());
     }
     let now = now_unix().map_err(|error| format!("CLOCK_ERROR|{error}"))?;
-    write_store(
-        state_path,
-        &AccessStore {
-            trial_lease: Some(response.lease.clone()),
-            last_observed_unix: Some(now),
-        },
-    )
-    .map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    let mut store = read_store(state_path).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    store.trial_lease = Some(response.lease.clone());
+    store.last_observed_unix = Some(now);
+    write_store(state_path, &store).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
     Ok(access_status(state_path))
 }
 
@@ -405,12 +543,7 @@ pub async fn start_trial(
     let digest = device_digest()?;
     let response = Client::new()
         .post(format!("{}/v1/trials/start", api_url()))
-        .json(&StartTrialBody {
-            verification_id,
-            email,
-            device_digest: &digest,
-            code,
-        })
+        .json(&StartTrialBody { verification_id, email, device_digest: &digest, code })
         .send()
         .await
         .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
@@ -421,7 +554,7 @@ pub async fn start_trial(
         .json::<TrialLeaseApiResponse>()
         .await
         .map_err(|error| format!("SERVER_ERROR|Respuesta inválida del servicio: {error}"))?;
-    persist_api_lease(state_path, &lease)
+    persist_trial_lease(state_path, &lease)
 }
 
 pub async fn refresh_trial(state_path: &Path) -> Result<AccessStatus, String> {
@@ -433,10 +566,7 @@ pub async fn refresh_trial(state_path: &Path) -> Result<AccessStatus, String> {
     let digest = device_digest()?;
     let response = Client::new()
         .post(format!("{}/v1/trials/refresh", api_url()))
-        .json(&RefreshTrialBody {
-            lease: &lease,
-            device_digest: &digest,
-        })
+        .json(&RefreshTrialBody { lease: &lease, device_digest: &digest })
         .send()
         .await
         .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
@@ -447,7 +577,207 @@ pub async fn refresh_trial(state_path: &Path) -> Result<AccessStatus, String> {
         .json::<TrialLeaseApiResponse>()
         .await
         .map_err(|error| format!("SERVER_ERROR|Respuesta inválida del servicio: {error}"))?;
-    persist_api_lease(state_path, &refreshed)
+    persist_trial_lease(state_path, &refreshed)
+}
+
+fn default_device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "KenjiBalance device".to_string())
+}
+
+fn persist_license_access(
+    state_path: &Path,
+    response: LicenseAccessApiResponse,
+) -> Result<AccessStatus, String> {
+    if response.status != "LICENSE_ACTIVE"
+        || response.license_id.is_empty()
+        || response.device_id.is_empty()
+        || response.device_token.is_empty()
+        || response.device_limit < response.active_devices
+    {
+        return Err("SERVER_ERROR|El servicio devolvió una licencia inválida.".to_string());
+    }
+    let claims = verify_license_certificate(&response.certificate)
+        .map_err(|error| format!("INVALID_CERTIFICATE|{error}"))?;
+    let digest = device_digest()?;
+    if claims.device_digest != digest
+        || claims.license_id != response.license_id
+        || claims.device_id != response.device_id
+    {
+        return Err("INVALID_CERTIFICATE|El certificado no coincide con esta activación.".to_string());
+    }
+    let mut store = read_store(state_path).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    store.license_certificate = Some(response.certificate);
+    store.device_token = Some(response.device_token);
+    write_store(state_path, &store).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    Ok(access_status(state_path))
+}
+
+pub async fn activate_paid_license(
+    state_path: &Path,
+    email: &str,
+    license_key: &str,
+    device_name: Option<&str>,
+) -> Result<PaidActivationResult, String> {
+    ensure_configuration()?;
+    let digest = device_digest()?;
+    let mut store = read_store(state_path).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    let install_id = installation_id(&mut store);
+    write_store(state_path, &store).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    let device_name = device_name
+        .filter(|value| !value.trim().is_empty())
+        .map(str::trim)
+        .map(str::to_owned)
+        .unwrap_or_else(default_device_name);
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/activate", api_url()))
+        .json(&ActivateLicenseBody {
+            email,
+            license_key,
+            device_digest: &digest,
+            installation_id: &install_id,
+            device_name: &device_name,
+            platform: std::env::consts::OS,
+        })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if response.status().as_u16() == 409 {
+        let envelope = response
+            .json::<ApiErrorEnvelope>()
+            .await
+            .map_err(|_| "SERVER_ERROR|Respuesta de límite inválida.".to_string())?;
+        if envelope.detail.code == "DEVICE_LIMIT_REACHED" {
+            return Ok(PaidActivationResult {
+                status: "DEVICE_LIMIT_REACHED".to_string(),
+                access: None,
+                active: envelope.detail.active,
+                limit: envelope.detail.limit,
+                devices: envelope.detail.devices.unwrap_or_default(),
+            });
+        }
+        return Err(format!("{}|{}", envelope.detail.code, envelope.detail.message));
+    }
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    let paid = response
+        .json::<LicenseAccessApiResponse>()
+        .await
+        .map_err(|error| format!("SERVER_ERROR|Respuesta inválida del servicio: {error}"))?;
+    let access = persist_license_access(state_path, paid)?;
+    Ok(PaidActivationResult {
+        status: "LICENSE_ACTIVE".to_string(),
+        access: Some(access),
+        active: None,
+        limit: None,
+        devices: Vec::new(),
+    })
+}
+
+pub async fn validate_paid_license(state_path: &Path) -> Result<AccessStatus, String> {
+    ensure_configuration()?;
+    let store = read_store(state_path).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    let token = store
+        .device_token
+        .ok_or_else(|| "LICENSE_REACTIVATION_REQUIRED|No existe token de dispositivo.".to_string())?;
+    let digest = device_digest()?;
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/validate", api_url()))
+        .json(&ValidateLicenseBody { device_token: &token, device_digest: &digest })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    let paid = response
+        .json::<LicenseAccessApiResponse>()
+        .await
+        .map_err(|error| format!("SERVER_ERROR|Respuesta inválida del servicio: {error}"))?;
+    persist_license_access(state_path, paid)
+}
+
+pub async fn deactivate_current_paid_license(state_path: &Path) -> Result<AccessStatus, String> {
+    ensure_configuration()?;
+    let mut store = read_store(state_path).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    let token = store
+        .device_token
+        .clone()
+        .ok_or_else(|| "LICENSE_REACTIVATION_REQUIRED|No existe token de dispositivo.".to_string())?;
+    let digest = device_digest()?;
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/deactivate", api_url()))
+        .json(&ValidateLicenseBody { device_token: &token, device_digest: &digest })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    store.license_certificate = None;
+    store.device_token = None;
+    write_store(state_path, &store).map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+    Ok(access_status(state_path))
+}
+
+async fn checkout(endpoint: &str, body: &impl Serialize) -> Result<String, String> {
+    let response = Client::new()
+        .post(format!("{}{}", api_url(), endpoint))
+        .json(body)
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    let result = response
+        .json::<CheckoutApiResponse>()
+        .await
+        .map_err(|error| format!("SERVER_ERROR|Respuesta de checkout inválida: {error}"))?;
+    Ok(result.checkout_url)
+}
+
+pub async fn create_purchase_checkout(email: Option<&str>) -> Result<String, String> {
+    checkout("/v1/licenses/purchase-checkout", &CheckoutBody { email }).await
+}
+
+pub async fn create_extra_device_checkout(email: &str, license_key: &str) -> Result<String, String> {
+    checkout(
+        "/v1/licenses/extra-device-checkout",
+        &ExtraCheckoutBody { email, license_key },
+    )
+    .await
+}
+
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    let parsed = Url::parse(url).map_err(|_| "La URL de checkout no es válida.".to_string())?;
+    if parsed.scheme() != "https" {
+        return Err("Solo se permiten enlaces HTTPS.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("rundll32")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(url)
+            .spawn()
+            .map_err(|error| format!("No se pudo abrir el navegador: {error}"))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|error| format!("No se pudo abrir el navegador: {error}"))?;
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        return Err("Abrir checkout solo está soportado en Windows y Linux.".to_string());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -460,12 +790,10 @@ mod tests {
         first.update(b"kenjibalance-device-v1:");
         first.update(b"machine");
         let first = first.finalize();
-
         let mut second = Sha256::new();
         second.update(b"kenjibalance-device-v1:");
         second.update(b"machine");
         let second = second.finalize();
-
         assert_eq!(&first[..], &second[..]);
     }
 }

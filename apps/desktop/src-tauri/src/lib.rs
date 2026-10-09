@@ -120,6 +120,46 @@ async fn refresh_trial_access(
 }
 
 #[tauri::command]
+async fn activate_paid_license(
+    email: String,
+    license_key: String,
+    device_name: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<licensing::PaidActivationResult, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::activate_paid_license(&state_path, &email, &license_key, device_name.as_deref()).await
+}
+
+#[tauri::command]
+async fn validate_paid_license(state: State<'_, AppState>) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::validate_paid_license(&state_path).await
+}
+
+#[tauri::command]
+async fn deactivate_current_paid_license(
+    state: State<'_, AppState>,
+) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::deactivate_current_paid_license(&state_path).await
+}
+
+#[tauri::command]
+async fn create_purchase_checkout(email: Option<String>) -> Result<String, String> {
+    licensing::create_purchase_checkout(email.as_deref()).await
+}
+
+#[tauri::command]
+async fn create_extra_device_checkout(email: String, license_key: String) -> Result<String, String> {
+    licensing::create_extra_device_checkout(&email, &license_key).await
+}
+
+#[tauri::command]
+fn open_checkout_url(url: String) -> Result<(), String> {
+    licensing::open_external_url(&url)
+}
+
+#[tauri::command]
 fn get_foundation_status(state: State<'_, AppState>) -> Result<FoundationStatus, String> {
     let database = open_database(&state)?;
     let schema_version = database.schema_version().map_err(|error| error.to_string())?;
@@ -576,6 +616,12 @@ pub fn run() {
             request_trial_code,
             start_trial_access,
             refresh_trial_access,
+            activate_paid_license,
+            validate_paid_license,
+            deactivate_current_paid_license,
+            create_purchase_checkout,
+            create_extra_device_checkout,
+            open_checkout_url,
             get_foundation_status,
             get_local_workspace,
             create_local_workspace,

@@ -126,6 +126,37 @@ class LemonSqueezyClient:
         if response.status_code >= 400:
             raise ProviderError(f"could not update activation limit: {response.text}")
 
+
+    def create_base_checkout(self, *, email: str | None = None) -> str:
+        settings = self.settings
+        if not settings.lemonsqueezy_store_id or not settings.lemonsqueezy_variant_id:
+            raise ProviderError("KenjiBalance checkout is not configured")
+        attributes: dict[str, Any] = {}
+        if email:
+            attributes["checkout_data"] = {"email": email}
+        if settings.checkout_redirect_url:
+            attributes["product_options"] = {"redirect_url": settings.checkout_redirect_url}
+        response = self.client.post(
+            "https://api.lemonsqueezy.com/v1/checkouts",
+            headers=self._admin_headers(),
+            json={
+                "data": {
+                    "type": "checkouts",
+                    "attributes": attributes,
+                    "relationships": {
+                        "store": {"data": {"type": "stores", "id": str(settings.lemonsqueezy_store_id)}},
+                        "variant": {"data": {"type": "variants", "id": str(settings.lemonsqueezy_variant_id)}},
+                    },
+                }
+            },
+        )
+        if response.status_code >= 400:
+            raise ProviderError(f"could not create checkout: {response.text}")
+        try:
+            return str(response.json()["data"]["attributes"]["url"])
+        except (KeyError, TypeError) as exc:
+            raise ProviderError("checkout response did not contain a URL") from exc
+
     def create_extra_device_checkout(self, *, license_id: str, email: str) -> str:
         settings = self.settings
         if not settings.lemonsqueezy_store_id or not settings.lemonsqueezy_extra_device_variant_id:
