@@ -364,6 +364,15 @@ class LicenseService:
             != license_row.email_hash
         ):
             raise LicenseInvalid("license customer does not match local record")
+        if validation.meta.order_id is not None:
+            provider_order_id = str(validation.meta.order_id)
+            if self._refund_event_exists(provider_order_id):
+                license_row.status = "REFUNDED"
+                license_row.updated_at = utcnow()
+                self.db.commit()
+                raise LicenseInvalid("this purchase has been fully refunded")
+            if license_row.provider_order_id is None:
+                license_row.provider_order_id = provider_order_id
 
         token = self._rotate_device_token(device)
         self.db.commit()
@@ -498,6 +507,7 @@ class LicenseService:
         event.status = "PROCESSED"
         event.processed_at = utcnow()
         self.db.commit()
+
     def process_order_refund(self, payload: dict[str, Any]) -> None:
         data = payload.get("data") or {}
         order_id = str(data.get("id") or "")
@@ -597,5 +607,9 @@ class LicenseService:
 
         event.status = "PROCESSED"
         event.processed_at = utcnow()
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:
+            # A duplicate webhook may win the unique dedupe race in another transaction.
+            self.db.rollback()
 
