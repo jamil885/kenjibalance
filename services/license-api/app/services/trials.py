@@ -92,19 +92,45 @@ class TrialService:
             device_hash(self.settings.device_hash_pepper, device_digest),
         )
 
-    def _assert_eligible(self, email_value: bytes, device_value: bytes) -> None:
-        existing = self.db.scalar(
-            select(Trial.id)
-            .where(or_(Trial.email_hash == email_value, Trial.device_hash == device_value))
-            .limit(1)
+    def _existing_trial_for_identity(
+        self,
+        email_value: bytes,
+        device_value: bytes,
+        now: datetime,
+    ) -> Trial | None:
+        matches = list(
+            self.db.scalars(
+                select(Trial).where(
+                    or_(Trial.email_hash == email_value, Trial.device_hash == device_value)
+                )
+            )
         )
-        if existing is not None:
+        if not matches:
+            return None
+
+        exact: Trial | None = None
+        for trial in matches:
+            if trial.email_hash == email_value and trial.device_hash == device_value:
+                exact = trial
+            else:
+                raise TrialNotEligible(
+                    "this email or device has already used a KenjiBalance trial"
+                )
+
+        if exact is None:
             raise TrialNotEligible("this email or device has already used a KenjiBalance trial")
+        if exact.status == "ACTIVE" and as_utc(exact.expires_at) > now:
+            return exact
+        if exact.status == "ACTIVE":
+            exact.status = "EXPIRED"
+            exact.updated_at = now
+            self.db.commit()
+        raise TrialNotEligible("this KenjiBalance trial has already ended")
 
     def request_code(self, email: str, device_digest: str) -> CodeRequestResult:
         now = utcnow()
         email_value, device_value = self._hashes(email, device_digest)
-        self._assert_eligible(email_value, device_value)
+        self._existing_trial_for_identity(email_value, device_value, now)
 
         latest = self.db.scalar(
             select(EmailVerification)
@@ -181,9 +207,13 @@ class TrialService:
                 raise VerificationAttemptsExceeded("too many verification attempts")
             raise VerificationInvalid("verification code is invalid")
 
-        self._assert_eligible(email_value, device_value)
+        existing_trial = self._existing_trial_for_identity(email_value, device_value, now)
 
         verification.verified_at = now
+        if existing_trial is not None:
+            self.db.commit()
+            return self._issue_lease(existing_trial, now)
+
         trial = Trial(
             email_hash=email_value,
             device_hash=device_value,
