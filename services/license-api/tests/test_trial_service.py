@@ -66,6 +66,41 @@ def test_same_device_cannot_receive_second_trial(
         service.request_code("second@example.com", DEVICE_A)
 
 
+
+def test_same_identity_recovers_remaining_trial_without_reset(
+    service: TrialService,
+    sender: FakeEmailSender,
+) -> None:
+    first = start_trial(service, sender, "user@example.com", DEVICE_A)
+    original_start = first.trial.started_at
+    original_expiry = first.trial.expires_at
+
+    requested = service.request_code("USER@example.com", DEVICE_A)
+    code = sender.messages[-1][1]
+    recovered = service.start_trial(
+        requested.verification_id,
+        "user@example.com",
+        DEVICE_A,
+        code,
+    )
+
+    assert recovered.trial.id == first.trial.id
+    assert recovered.trial.started_at == original_start
+    assert recovered.trial.expires_at == original_expiry
+
+
+def test_expired_trial_cannot_be_recovered(
+    service: TrialService,
+    sender: FakeEmailSender,
+    db: Session,
+) -> None:
+    first = start_trial(service, sender, "user@example.com", DEVICE_A)
+    first.trial.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+
+    with pytest.raises(TrialNotEligible):
+        service.request_code("user@example.com", DEVICE_A)
+
 def test_wrong_code_is_rejected(service: TrialService, sender: FakeEmailSender) -> None:
     requested = service.request_code("user@example.com", DEVICE_A)
     with pytest.raises(VerificationInvalid):
