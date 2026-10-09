@@ -22,12 +22,18 @@ class Settings(BaseSettings):
     otp_max_attempts: int = Field(default=5, ge=1, le=20)
     otp_resend_cooldown_seconds: int = Field(default=60, ge=10, le=3600)
 
-    email_delivery: Literal["console", "disabled"] = "console"
+    email_delivery: Literal["console", "disabled", "resend"] = "console"
+    resend_api_key: str | None = None
+    email_from: str | None = None
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
-        if self.environment == "production" and self.email_delivery == "console":
-            raise ValueError("EMAIL_DELIVERY=console is not allowed in production")
+        if self.environment == "production" and self.email_delivery != "resend":
+            raise ValueError("production requires EMAIL_DELIVERY=resend")
+        if self.email_delivery == "resend" and (
+            not self.resend_api_key or not self.email_from
+        ):
+            raise ValueError("Resend delivery requires RESEND_API_KEY and EMAIL_FROM")
         return self
 
 
