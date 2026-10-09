@@ -47,7 +47,7 @@ def _service(db: Session, settings: Settings) -> LicenseService:
         )
     except LicenseConfigurationError as exc:
         _raise_license_error(exc)
-        raise AssertionError("unreachable")
+        raise AssertionError("unreachable") from exc
 
 
 @router.post("/activate", response_model=LicenseAccessResponse)
