@@ -55,8 +55,8 @@ def request_code(
 @router.post("/start", response_model=TrialLeaseResponse)
 def start_trial(
     payload: StartTrialRequest,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> TrialLeaseResponse:
     try:
         result = _service(db, settings).start_trial(
@@ -79,8 +79,8 @@ def start_trial(
 @router.post("/refresh", response_model=TrialLeaseResponse)
 def refresh_trial(
     payload: RefreshTrialRequest,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> TrialLeaseResponse:
     try:
         result = _service(db, settings).refresh_trial(payload.lease, payload.device_digest)
