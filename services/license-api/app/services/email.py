@@ -11,15 +11,22 @@ logger = logging.getLogger(__name__)
 
 class EmailSender(Protocol):
     def send_trial_code(self, recipient: str, code: str) -> None: ...
+    def send_license_management_code(self, recipient: str, code: str) -> None: ...
 
 
 class ConsoleEmailSender:
     def send_trial_code(self, recipient: str, code: str) -> None:
         logger.warning("DEV ONLY - KenjiBalance trial code for %s: %s", recipient, code)
 
+    def send_license_management_code(self, recipient: str, code: str) -> None:
+        logger.warning("DEV ONLY - KenjiBalance license management code for %s: %s", recipient, code)
+
 
 class DisabledEmailSender:
     def send_trial_code(self, recipient: str, code: str) -> None:
+        raise RuntimeError("email delivery is disabled")
+
+    def send_license_management_code(self, recipient: str, code: str) -> None:
         raise RuntimeError("email delivery is disabled")
 
 
@@ -43,6 +50,27 @@ class ResendEmailSender:
                     "<p>Tu código para iniciar o recuperar la prueba de KenjiBalance es:</p>"
                     f"<p style=\"font-size:28px;font-weight:700;letter-spacing:4px\">{code}</p>"
                     "<p>El código expira en 10 minutos. Si no lo solicitaste, ignora este correo.</p>"
+                ),
+            },
+            timeout=10.0,
+        )
+        response.raise_for_status()
+
+    def send_license_management_code(self, recipient: str, code: str) -> None:
+        response = httpx.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": self.sender,
+                "to": [recipient],
+                "subject": f"{code} es tu código para administrar KenjiBalance",
+                "html": (
+                    "<p>Solicitaste administrar los dispositivos de tu licencia KenjiBalance.</p>"
+                    f"<p style=\"font-size:28px;font-weight:700;letter-spacing:4px\">{code}</p>"
+                    "<p>El código expira en 10 minutos. No lo compartas con nadie.</p>"
                 ),
             },
             timeout=10.0,

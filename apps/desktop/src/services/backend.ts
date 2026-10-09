@@ -579,3 +579,10 @@ export async function deactivateCurrentPaidLicense():Promise<AccessStatus>{retur
 export async function createPurchaseCheckout(email?:string):Promise<string>{return invoke<string>("create_purchase_checkout",{email:email??null});}
 export async function createExtraDeviceCheckout(email:string,licenseKey:string):Promise<string>{return invoke<string>("create_extra_device_checkout",{email,licenseKey});}
 export async function openCheckoutUrl(url:string):Promise<void>{return invoke("open_checkout_url",{url});}
+
+
+export type LicenseManagementSession = { session:string; expiresAt:string };
+export async function requestLicenseManagementCode(email:string,licenseKey:string):Promise<TrialCodeRequest>{return invoke<TrialCodeRequest>("request_license_management_code",{email,licenseKey});}
+export async function verifyLicenseManagementCode(verificationId:string,email:string,code:string):Promise<LicenseManagementSession>{return invoke<LicenseManagementSession>("verify_license_management_code",{verificationId,email,code});}
+export async function listManagedLicenseDevices(session:string):Promise<LicenseDeviceSummary[]>{return invoke<LicenseDeviceSummary[]>("list_managed_license_devices",{session});}
+export async function deactivateManagedLicenseDevice(session:string,deviceId:string):Promise<LicenseDeviceSummary[]>{return invoke<LicenseDeviceSummary[]>("deactivate_managed_license_device",{session,deviceId});}

@@ -117,7 +117,7 @@ class LicenseManagementService:
         self.db.add(row)
         self.db.commit()
         try:
-            self.email_sender.send_trial_code(email, code)
+            self.email_sender.send_license_management_code(email, code)
         except Exception:
             self.db.delete(row)
             self.db.commit()

@@ -126,6 +126,58 @@ struct LicenseAccessApiResponse {
 }
 
 #[derive(Debug, Serialize)]
+struct ManagementCodeBody<'a> {
+    email: &'a str,
+    license_key: &'a str,
+    device_digest: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManagementCodeApiResponse {
+    verification_id: String,
+    expires_in_seconds: i64,
+}
+
+#[derive(Debug, Serialize)]
+struct ManagementVerifyBody<'a> {
+    verification_id: &'a str,
+    email: &'a str,
+    device_digest: &'a str,
+    code: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManagementSessionApiResponse {
+    session: String,
+    expires_at: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ManagementSessionBody<'a> {
+    session: &'a str,
+    device_digest: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct ManagementDeactivateBody<'a> {
+    session: &'a str,
+    device_digest: &'a str,
+    device_id: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManagedDevicesApiResponse {
+    devices: Vec<DeviceSummary>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagementSessionResult {
+    pub session: String,
+    pub expires_at: String,
+}
+
+#[derive(Debug, Serialize)]
 struct CheckoutBody<'a> {
     email: Option<&'a str>,
 }
@@ -751,6 +803,114 @@ pub async fn create_extra_device_checkout(email: &str, license_key: &str) -> Res
         &ExtraCheckoutBody { email, license_key },
     )
     .await
+}
+
+pub async fn request_license_management_code(
+    email: &str,
+    license_key: &str,
+) -> Result<RequestCodeResult, String> {
+    ensure_configuration()?;
+    let digest = device_digest()?;
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/manage/request-code", api_url()))
+        .json(&ManagementCodeBody {
+            email,
+            license_key,
+            device_digest: &digest,
+        })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    let result = response
+        .json::<ManagementCodeApiResponse>()
+        .await
+        .map_err(|error| format!("SERVER_ERROR|Respuesta de verificación inválida: {error}"))?;
+    Ok(RequestCodeResult {
+        verification_id: result.verification_id,
+        expires_in_seconds: result.expires_in_seconds,
+    })
+}
+
+pub async fn verify_license_management_code(
+    verification_id: &str,
+    email: &str,
+    code: &str,
+) -> Result<ManagementSessionResult, String> {
+    ensure_configuration()?;
+    let digest = device_digest()?;
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/manage/verify-code", api_url()))
+        .json(&ManagementVerifyBody {
+            verification_id,
+            email,
+            device_digest: &digest,
+            code,
+        })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    let result = response
+        .json::<ManagementSessionApiResponse>()
+        .await
+        .map_err(|error| format!("SERVER_ERROR|Respuesta de administración inválida: {error}"))?;
+    Ok(ManagementSessionResult {
+        session: result.session,
+        expires_at: result.expires_at,
+    })
+}
+
+pub async fn list_managed_devices(session: &str) -> Result<Vec<DeviceSummary>, String> {
+    ensure_configuration()?;
+    let digest = device_digest()?;
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/manage/devices", api_url()))
+        .json(&ManagementSessionBody {
+            session,
+            device_digest: &digest,
+        })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    response
+        .json::<ManagedDevicesApiResponse>()
+        .await
+        .map(|result| result.devices)
+        .map_err(|error| format!("SERVER_ERROR|Respuesta de dispositivos inválida: {error}"))
+}
+
+pub async fn deactivate_managed_device(
+    session: &str,
+    device_id: &str,
+) -> Result<Vec<DeviceSummary>, String> {
+    ensure_configuration()?;
+    let digest = device_digest()?;
+    let response = Client::new()
+        .post(format!("{}/v1/licenses/manage/deactivate-device", api_url()))
+        .json(&ManagementDeactivateBody {
+            session,
+            device_digest: &digest,
+            device_id,
+        })
+        .send()
+        .await
+        .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
+    if !response.status().is_success() {
+        return Err(api_error(response).await);
+    }
+    response
+        .json::<ManagedDevicesApiResponse>()
+        .await
+        .map(|result| result.devices)
+        .map_err(|error| format!("SERVER_ERROR|Respuesta de dispositivos inválida: {error}"))
 }
 
 pub fn open_external_url(url: &str) -> Result<(), String> {

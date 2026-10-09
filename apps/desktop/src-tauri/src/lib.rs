@@ -160,6 +160,36 @@ fn open_checkout_url(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn request_license_management_code(
+    email: String,
+    license_key: String,
+) -> Result<licensing::RequestCodeResult, String> {
+    licensing::request_license_management_code(&email, &license_key).await
+}
+
+#[tauri::command]
+async fn verify_license_management_code(
+    verification_id: String,
+    email: String,
+    code: String,
+) -> Result<licensing::ManagementSessionResult, String> {
+    licensing::verify_license_management_code(&verification_id, &email, &code).await
+}
+
+#[tauri::command]
+async fn list_managed_license_devices(session: String) -> Result<Vec<licensing::DeviceSummary>, String> {
+    licensing::list_managed_devices(&session).await
+}
+
+#[tauri::command]
+async fn deactivate_managed_license_device(
+    session: String,
+    device_id: String,
+) -> Result<Vec<licensing::DeviceSummary>, String> {
+    licensing::deactivate_managed_device(&session, &device_id).await
+}
+
+#[tauri::command]
 fn get_foundation_status(state: State<'_, AppState>) -> Result<FoundationStatus, String> {
     let database = open_database(&state)?;
     let schema_version = database.schema_version().map_err(|error| error.to_string())?;
@@ -622,6 +652,10 @@ pub fn run() {
             create_purchase_checkout,
             create_extra_device_checkout,
             open_checkout_url,
+            request_license_management_code,
+            verify_license_management_code,
+            list_managed_license_devices,
+            deactivate_managed_license_device,
             get_foundation_status,
             get_local_workspace,
             create_local_workspace,
