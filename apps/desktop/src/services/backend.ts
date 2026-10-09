@@ -521,3 +521,43 @@ export async function listDocuments(organizationId:string):Promise<DocumentRecor
 export async function linkDocument(organizationId:string,documentId:string,targetKind:string,targetId:string):Promise<void>{return invoke("link_document",{organizationId,documentId,targetKind,targetId});}
 export async function setLocalPassword(userId:string,password:string):Promise<void>{return invoke("set_local_password",{userId,password});}
 export async function verifyLocalPassword(userId:string,password:string):Promise<boolean>{return invoke<boolean>("verify_local_password",{userId,password});}
+
+
+export type AccessStatusCode =
+  | "TRIAL_REQUIRED"
+  | "TRIAL_ACTIVE"
+  | "TRIAL_EXPIRED"
+  | "ONLINE_REQUIRED"
+  | "CONFIGURATION_ERROR";
+
+export type AccessStatus = {
+  status: AccessStatusCode;
+  trialExpiresAt: string | null;
+  leaseExpiresAt: string | null;
+  message: string | null;
+};
+
+export type TrialCodeRequest = {
+  verificationId: string;
+  expiresInSeconds: number;
+};
+
+export async function getAccessStatus(): Promise<AccessStatus> {
+  return invoke<AccessStatus>("get_access_status");
+}
+
+export async function requestTrialCode(email: string): Promise<TrialCodeRequest> {
+  return invoke<TrialCodeRequest>("request_trial_code", { email });
+}
+
+export async function startTrialAccess(
+  verificationId: string,
+  email: string,
+  code: string,
+): Promise<AccessStatus> {
+  return invoke<AccessStatus>("start_trial_access", { verificationId, email, code });
+}
+
+export async function refreshTrialAccess(): Promise<AccessStatus> {
+  return invoke<AccessStatus>("refresh_trial_access");
+}
