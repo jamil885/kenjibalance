@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -33,6 +34,7 @@ struct TrialClaims {
     #[serde(rename = "type")]
     token_type: String,
     trial_id: String,
+    device_digest: String,
     issued_at: String,
     trial_expires_at: String,
     lease_expires_at: String,
@@ -188,7 +190,12 @@ pub fn device_digest() -> Result<String, String> {
     hasher.update(b"kenjibalance-device-v1:");
     hasher.update(source.trim().as_bytes());
     let digest = hasher.finalize();
-    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+    let mut encoded = String::with_capacity(64);
+    for byte in digest {
+        write!(&mut encoded, "{byte:02x}")
+            .map_err(|error| format!("No se pudo codificar la identidad del equipo: {error}"))?;
+    }
+    Ok(encoded)
 }
 
 fn verify_trial_lease(token: &str) -> Result<TrialClaims, String> {
@@ -270,6 +277,19 @@ pub fn access_status(state_path: &Path) -> AccessStatus {
             }
         }
     };
+    let local_digest = match device_digest() {
+        Ok(value) => value,
+        Err(error) => return configuration_error(error),
+    };
+    if claims.device_digest != local_digest {
+        return AccessStatus {
+            status: "ONLINE_REQUIRED".to_string(),
+            trial_expires_at: Some(claims.trial_expires_at),
+            lease_expires_at: Some(claims.lease_expires_at),
+            message: Some("Este certificado de prueba pertenece a otro dispositivo.".to_string()),
+        };
+    }
+
     let now = match now_unix() {
         Ok(value) => value,
         Err(error) => return configuration_error(error),
@@ -446,6 +466,6 @@ mod tests {
         second.update(b"machine");
         let second = second.finalize();
 
-        assert_eq!(first.as_slice(), second.as_slice());
+        assert_eq!(&first[..], &second[..]);
     }
 }
