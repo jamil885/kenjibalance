@@ -16,9 +16,8 @@ Implemented now:
 
 Not enabled yet:
 
-- Production email provider.
 - Lemon Squeezy activation/checkout/webhooks.
-- Desktop UI integration.
+- Lemon Squeezy activation/checkout/webhooks.
 
 ## Local setup
 
@@ -49,4 +48,4 @@ The desktop app should derive a local digest from a stable OS identifier, then s
 
 ## Production rule
 
-`EMAIL_DELIVERY=console` is rejected in production. A real mail adapter must be configured before deployment.
+`EMAIL_DELIVERY=console` is rejected in production. Set `EMAIL_DELIVERY=resend`, `RESEND_API_KEY`, and a verified `EMAIL_FROM` sender before deployment.
