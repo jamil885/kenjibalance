@@ -58,6 +58,22 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (accessStatus?.status !== "LICENSE_ACTIVE") return;
+    let cancelled = false;
+    import("../services/backend")
+      .then(({ validatePaidLicense }) => validatePaidLicense())
+      .then((status) => {
+        if (!cancelled) setAccessStatus(status);
+      })
+      .catch(() => {
+        // A paid, locally verified perpetual license remains usable when offline.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessStatus?.status]);
+
+  useEffect(() => {
     if (accessStatus?.status !== "TRIAL_ACTIVE" || !accessStatus.leaseExpiresAt) return;
 
     const leaseExpiry = Date.parse(accessStatus.leaseExpiresAt);

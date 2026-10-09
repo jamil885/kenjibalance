@@ -744,7 +744,25 @@ pub async fn validate_paid_license(state_path: &Path) -> Result<AccessStatus, St
         .await
         .map_err(|error| format!("SERVER_UNREACHABLE|No se pudo contactar el servicio: {error}"))?;
     if !response.status().is_success() {
-        return Err(api_error(response).await);
+        let envelope = response
+            .json::<ApiErrorEnvelope>()
+            .await
+            .map_err(|_| "SERVER_ERROR|Respuesta de licencia inválida.".to_string())?;
+        if envelope.detail.code == "LICENSE_INVALID" {
+            let mut cleared = read_store(state_path)
+                .map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+            cleared.license_certificate = None;
+            cleared.device_token = None;
+            write_store(state_path, &cleared)
+                .map_err(|error| format!("LOCAL_STATE_ERROR|{error}"))?;
+            return Ok(AccessStatus {
+                status: "LICENSE_REACTIVATION_REQUIRED".to_string(),
+                trial_expires_at: None,
+                lease_expires_at: None,
+                message: Some("La licencia fue rechazada por el servicio de licencias.".to_string()),
+            });
+        }
+        return Err(format!("{}|{}", envelope.detail.code, envelope.detail.message));
     }
     let paid = response
         .json::<LicenseAccessApiResponse>()
