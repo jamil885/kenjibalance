@@ -49,9 +49,9 @@ struct RequestCodeBody<'a> {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestCodeResult {
-    #[serde(rename = "verification_id")]
+    #[serde(rename(deserialize = "verification_id", serialize = "verificationId"))]
     pub verification_id: String,
-    #[serde(rename = "expires_in_seconds")]
+    #[serde(rename(deserialize = "expires_in_seconds", serialize = "expiresInSeconds"))]
     pub expires_in_seconds: i64,
 }
 
