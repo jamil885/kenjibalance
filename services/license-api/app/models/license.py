@@ -11,11 +11,14 @@ class License(Base):
     __tablename__ = "licenses"
     __table_args__ = (
         UniqueConstraint("provider_license_id", name="uq_licenses_provider_license_id"),
+        UniqueConstraint("license_key_hash", name="uq_licenses_license_key_hash"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     provider: Mapped[str] = mapped_column(String(32), nullable=False, default="lemonsqueezy")
     provider_license_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_license_key_ciphertext: Mapped[str] = mapped_column(String(1024), nullable=False)
+    license_key_hash: Mapped[bytes] = mapped_column(LargeBinary(32), nullable=False)
     email_hash: Mapped[bytes] = mapped_column(LargeBinary(32), nullable=False, index=True)
     product: Mapped[str] = mapped_column(String(64), nullable=False, default="kenjibalance")
     generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

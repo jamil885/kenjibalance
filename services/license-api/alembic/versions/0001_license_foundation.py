@@ -52,6 +52,8 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("provider", sa.String(length=32), nullable=False),
         sa.Column("provider_license_id", sa.String(length=128), nullable=False),
+        sa.Column("provider_license_key_ciphertext", sa.String(length=1024), nullable=False),
+        sa.Column("license_key_hash", sa.LargeBinary(length=32), nullable=False),
         sa.Column("email_hash", sa.LargeBinary(length=32), nullable=False),
         sa.Column("product", sa.String(length=64), nullable=False),
         sa.Column("generation", sa.Integer(), nullable=False),
@@ -62,6 +64,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("provider_license_id", name="uq_licenses_provider_license_id"),
+        sa.UniqueConstraint("license_key_hash", name="uq_licenses_license_key_hash"),
     )
     op.create_index("ix_licenses_email_hash", "licenses", ["email_hash"])
 

@@ -16,6 +16,18 @@ class Settings(BaseSettings):
     otp_pepper: str = Field(min_length=16)
     signing_private_key_b64: str = Field(min_length=20)
 
+    license_key_pepper: str | None = None
+    license_encryption_key: str | None = None
+
+    lemonsqueezy_api_key: str | None = None
+    lemonsqueezy_webhook_secret: str | None = None
+    lemonsqueezy_store_id: int | None = None
+    lemonsqueezy_product_id: int | None = None
+    lemonsqueezy_variant_id: int | None = None
+    lemonsqueezy_extra_device_variant_id: int | None = None
+    extra_device_price_minor: int = Field(default=5000, ge=1)
+    checkout_redirect_url: str | None = None
+
     trial_duration_days: int = Field(default=14, ge=1, le=60)
     trial_lease_hours: int = Field(default=6, ge=1, le=24)
     otp_ttl_minutes: int = Field(default=10, ge=1, le=60)
@@ -34,6 +46,20 @@ class Settings(BaseSettings):
             not self.resend_api_key or not self.email_from
         ):
             raise ValueError("Resend delivery requires RESEND_API_KEY and EMAIL_FROM")
+        if self.environment == "production":
+            required = {
+                "LICENSE_KEY_PEPPER": self.license_key_pepper,
+                "LICENSE_ENCRYPTION_KEY": self.license_encryption_key,
+                "LEMONSQUEEZY_API_KEY": self.lemonsqueezy_api_key,
+                "LEMONSQUEEZY_WEBHOOK_SECRET": self.lemonsqueezy_webhook_secret,
+                "LEMONSQUEEZY_STORE_ID": self.lemonsqueezy_store_id,
+                "LEMONSQUEEZY_PRODUCT_ID": self.lemonsqueezy_product_id,
+                "LEMONSQUEEZY_VARIANT_ID": self.lemonsqueezy_variant_id,
+                "LEMONSQUEEZY_EXTRA_DEVICE_VARIANT_ID": self.lemonsqueezy_extra_device_variant_id,
+            }
+            missing = [name for name, value in required.items() if value in (None, "")]
+            if missing:
+                raise ValueError(f"missing production licensing settings: {', '.join(missing)}")
         return self
 
 

@@ -33,5 +33,9 @@ def otp_hash(secret: str, verification_id: str, code: str) -> bytes:
     return keyed_hash(secret, f"{verification_id}:{code}")
 
 
+def license_key_hash(secret: str, license_key: str) -> bytes:
+    return keyed_hash(secret, license_key.strip())
+
+
 def secure_compare(left: bytes, right: bytes) -> bool:
     return hmac.compare_digest(left, right)
