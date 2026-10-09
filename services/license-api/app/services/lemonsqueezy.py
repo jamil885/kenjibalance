@@ -121,7 +121,11 @@ class LemonSqueezyClient:
             "Authorization": f"Bearer {self.settings.lemonsqueezy_api_key}",
         }
 
-    def update_activation_limit(self, provider_license_id: str, limit: int) -> None:
+    def _update_license_key(
+        self,
+        provider_license_id: str,
+        attributes: dict[str, Any],
+    ) -> None:
         response = self.client.patch(
             f"https://api.lemonsqueezy.com/v1/license-keys/{provider_license_id}",
             headers=self._admin_headers(),
@@ -129,12 +133,24 @@ class LemonSqueezyClient:
                 "data": {
                     "type": "license-keys",
                     "id": provider_license_id,
-                    "attributes": {"activation_limit": limit},
+                    "attributes": attributes,
                 }
             },
         )
         if response.status_code >= 400:
-            raise ProviderError(f"could not update activation limit: {response.text}")
+            raise ProviderError(f"could not update license key: {response.text}")
+
+    def update_activation_limit(self, provider_license_id: str, limit: int) -> None:
+        self._update_license_key(
+            provider_license_id,
+            {"activation_limit": limit},
+        )
+
+    def set_license_disabled(self, provider_license_id: str, disabled: bool) -> None:
+        self._update_license_key(
+            provider_license_id,
+            {"disabled": disabled},
+        )
 
 
     def create_base_checkout(self, *, email: str | None = None) -> str:

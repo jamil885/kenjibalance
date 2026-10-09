@@ -40,7 +40,7 @@ async def lemonsqueezy_webhook(
         raise HTTPException(status_code=400, detail="invalid webhook JSON") from exc
 
     event_name = (payload.get("meta") or {}).get("event_name")
-    if event_name != "order_created":
+    if event_name not in {"order_created", "order_refunded"}:
         return {"status": "ignored"}
 
     attributes = (payload.get("data") or {}).get("attributes") or {}
@@ -53,7 +53,10 @@ async def lemonsqueezy_webhook(
             settings=settings,
             signer=TokenSigner(settings.signing_private_key_b64),
         )
-        service.process_extra_device_order(payload)
+        if event_name == "order_created":
+            service.process_extra_device_order(payload)
+        else:
+            service.process_order_refund(payload)
     except LicenseConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except LicenseError as exc:

@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from cryptography.fernet import Fernet
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -36,9 +37,13 @@ class FakeEmail:
 class FakeLemon:
     def __init__(self) -> None:
         self.activation_limit_updates: list[tuple[str, int]] = []
+        self.disabled_updates: list[tuple[str, bool]] = []
 
     def update_activation_limit(self, provider_license_id: str, limit: int) -> None:
         self.activation_limit_updates.append((provider_license_id, limit))
+
+    def set_license_disabled(self, provider_license_id: str, disabled: bool) -> None:
+        self.disabled_updates.append((provider_license_id, disabled))
 
 
 def paid_settings(settings: Settings) -> Settings:
@@ -61,6 +66,7 @@ def add_license(db: Session, settings: Settings) -> License:
     row = License(
         provider="lemonsqueezy",
         provider_license_id="99",
+        provider_order_id="base-order-1",
         provider_license_key_ciphertext=cipher.encrypt(KEY),
         license_key_hash=license_key_hash(settings.license_key_pepper or "", KEY),
         email_hash=email_hash(settings.email_hash_pepper, EMAIL),
@@ -201,3 +207,105 @@ def test_extra_device_webhook_is_idempotent(
     assert license_row.extra_device_slots == 1
     assert license_row.effective_device_limit == 3
     assert lemon.activation_limit_updates == [("99", 3)]
+
+
+def test_full_refund_of_extra_device_reverts_slot_once(
+    db: Session,
+    settings: Settings,
+) -> None:
+    paid = paid_settings(settings)
+    license_row = add_license(db, paid)
+    lemon = FakeLemon()
+    service = LicenseService(
+        db,
+        paid,
+        TokenSigner(paid.signing_private_key_b64),
+        client=lemon,
+    )
+    purchase_payload = {
+        "meta": {
+            "custom_data": {
+                "purpose": "extra_device",
+                "license_id": str(license_row.id),
+                "quantity": 1,
+            }
+        },
+        "data": {
+            "id": "extra-order-1",
+            "attributes": {
+                "status": "paid",
+                "store_id": 1,
+                "currency": "USD",
+                "test_mode": True,
+                "first_order_item": {
+                    "variant_id": 4,
+                    "price": 5000,
+                    "test_mode": True,
+                },
+            },
+        },
+    }
+    service.process_extra_device_order(purchase_payload)
+    db.refresh(license_row)
+    assert license_row.extra_device_slots == 1
+
+    refund_payload = {
+        "meta": {"event_name": "order_refunded"},
+        "data": {
+            "id": "extra-order-1",
+            "attributes": {
+                "status": "refunded",
+                "refunded": True,
+                "store_id": 1,
+                "test_mode": True,
+            },
+        },
+    }
+    service.process_order_refund(refund_payload)
+    service.process_order_refund(refund_payload)
+    db.refresh(license_row)
+
+    assert license_row.extra_device_slots == 0
+    assert license_row.effective_device_limit == 2
+    assert lemon.activation_limit_updates == [("99", 3), ("99", 2)]
+
+
+def test_full_base_refund_revokes_local_license(
+    db: Session,
+    settings: Settings,
+) -> None:
+    paid = paid_settings(settings)
+    license_row = add_license(db, paid)
+    add_device(db, paid, license_row, DEVICE_A, "Desktop")
+    lemon = FakeLemon()
+    service = LicenseService(
+        db,
+        paid,
+        TokenSigner(paid.signing_private_key_b64),
+        client=lemon,
+    )
+    refund_payload = {
+        "meta": {"event_name": "order_refunded"},
+        "data": {
+            "id": "base-order-1",
+            "attributes": {
+                "status": "refunded",
+                "refunded": True,
+                "store_id": 1,
+                "test_mode": True,
+            },
+        },
+    }
+
+    service.process_order_refund(refund_payload)
+    db.refresh(license_row)
+
+    assert license_row.status == "REFUNDED"
+    assert lemon.disabled_updates == [("99", True)]
+    active = db.scalars(
+        select(Device).where(
+            Device.license_id == license_row.id,
+            Device.status == "ACTIVE",
+        )
+    ).all()
+    assert active == []

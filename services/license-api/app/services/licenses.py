@@ -88,10 +88,24 @@ class LicenseService:
             raise LicenseInvalid("the license does not belong to KenjiBalance")
         if normalize_email(meta.customer_email) != normalize_email(email):
             raise LicenseInvalid("the purchase email does not match this license")
+        if meta.order_id is not None and self._refund_event_exists(str(meta.order_id)):
+            raise LicenseInvalid("this purchase has been fully refunded")
 
     def _license_by_key(self, key: str) -> License | None:
         digest = license_key_hash(self.license_key_pepper, key)
         return self.db.scalar(select(License).where(License.license_key_hash == digest))
+
+    def _refund_event_exists(self, provider_order_id: str) -> bool:
+        event = self.db.scalar(
+            select(WebhookEvent.id)
+            .where(
+                WebhookEvent.provider == "lemonsqueezy",
+                WebhookEvent.dedupe_key == f"refund:{provider_order_id}",
+                WebhookEvent.status == "PROCESSED",
+            )
+            .limit(1)
+        )
+        return event is not None
 
     def _active_devices(self, license_id: uuid.UUID) -> list[Device]:
         return list(
@@ -237,6 +251,11 @@ class LicenseService:
             license_row = License(
                 provider="lemonsqueezy",
                 provider_license_id=str(activation.license_key.id),
+                provider_order_id=(
+                    str(activation.meta.order_id)
+                    if activation.meta.order_id is not None
+                    else None
+                ),
                 provider_license_key_ciphertext=self.cipher.encrypt(license_key),
                 license_key_hash=license_key_hash(self.license_key_pepper, license_key),
                 email_hash=email_digest,
@@ -256,6 +275,8 @@ class LicenseService:
             except ProviderError:
                 pass
             raise LicenseInvalid("provider license identifier does not match local license")
+        elif license_row.provider_order_id is None and activation.meta.order_id is not None:
+            license_row.provider_order_id = str(activation.meta.order_id)
 
         token = secrets.token_urlsafe(32)
         device = self.db.scalar(
@@ -404,6 +425,8 @@ class LicenseService:
         order_id = str(data.get("id") or "")
         attributes = data.get("attributes") or {}
         item = attributes.get("first_order_item") or {}
+        if order_id and self._refund_event_exists(order_id):
+            return
         if (
             not order_id
             or attributes.get("status") != "paid"
@@ -419,15 +442,6 @@ class LicenseService:
         except (KeyError, ValueError) as exc:
             raise LicenseInvalid("extra-device order is missing a valid license id") from exc
 
-        existing_event = self.db.scalar(
-            select(WebhookEvent).where(
-                WebhookEvent.provider == "lemonsqueezy",
-                WebhookEvent.dedupe_key == f"order:{order_id}",
-            )
-        )
-        if existing_event is not None:
-            return
-
         if int(custom.get("quantity") or 0) != 1:
             raise LicenseInvalid("extra-device orders must add exactly one device")
 
@@ -436,6 +450,15 @@ class LicenseService:
         )
         if license_row is None or license_row.status != "ACTIVE":
             raise LicenseInvalid("target license was not found")
+
+        existing_event = self.db.scalar(
+            select(WebhookEvent).where(
+                WebhookEvent.provider == "lemonsqueezy",
+                WebhookEvent.dedupe_key == f"order:{order_id}",
+            )
+        )
+        if existing_event is not None:
+            return
 
         now = utcnow()
         event = WebhookEvent(
@@ -475,3 +498,104 @@ class LicenseService:
         event.status = "PROCESSED"
         event.processed_at = utcnow()
         self.db.commit()
+    def process_order_refund(self, payload: dict[str, Any]) -> None:
+        data = payload.get("data") or {}
+        order_id = str(data.get("id") or "")
+        attributes = data.get("attributes") or {}
+        fully_refunded = bool(attributes.get("refunded")) or attributes.get("status") == "refunded"
+        if not order_id or not fully_refunded:
+            return
+        if (
+            attributes.get("store_id") != self.settings.lemonsqueezy_store_id
+            or bool(attributes.get("test_mode")) != self.settings.lemonsqueezy_test_mode
+        ):
+            raise LicenseInvalid("refund does not match the configured store")
+
+        dedupe_key = f"refund:{order_id}"
+        if self.db.scalar(
+            select(WebhookEvent.id).where(
+                WebhookEvent.provider == "lemonsqueezy",
+                WebhookEvent.dedupe_key == dedupe_key,
+            )
+        ):
+            return
+
+        now = utcnow()
+        event = WebhookEvent(
+            provider="lemonsqueezy",
+            dedupe_key=dedupe_key,
+            event_type="order_refunded",
+            status="RECEIVED",
+            received_at=now,
+            processed_at=None,
+        )
+        self.db.add(event)
+
+        purchase = self.db.scalar(
+            select(LicensePurchase)
+            .where(LicensePurchase.provider_order_id == order_id)
+            .with_for_update()
+        )
+        if purchase is not None and purchase.type == "EXTRA_DEVICE":
+            license_row = self.db.scalar(
+                select(License)
+                .where(License.id == purchase.license_id)
+                .with_for_update()
+            )
+            if license_row is not None and purchase.status != "REFUNDED":
+                purchase.status = "REFUNDED"
+                license_row.extra_device_slots = max(0, license_row.extra_device_slots - 1)
+                license_row.updated_at = now
+
+                active_devices = list(
+                    self.db.scalars(
+                        select(Device)
+                        .where(
+                            Device.license_id == license_row.id,
+                            Device.status == "ACTIVE",
+                        )
+                        .order_by(Device.activated_at.desc())
+                    )
+                )
+                overflow = max(0, len(active_devices) - license_row.effective_device_limit)
+                for device in active_devices[:overflow]:
+                    device.status = "REVOKED"
+                    device.deactivated_at = now
+                    device.last_seen_at = now
+
+                try:
+                    self.client.update_activation_limit(
+                        license_row.provider_license_id,
+                        license_row.effective_device_limit,
+                    )
+                except ProviderError as exc:
+                    self.db.rollback()
+                    raise ProviderUnavailable(str(exc)) from exc
+
+        license_row = self.db.scalar(
+            select(License)
+            .where(License.provider_order_id == order_id)
+            .with_for_update()
+        )
+        if license_row is not None and license_row.status != "REFUNDED":
+            try:
+                self.client.set_license_disabled(license_row.provider_license_id, True)
+            except ProviderError as exc:
+                self.db.rollback()
+                raise ProviderUnavailable(str(exc)) from exc
+            license_row.status = "REFUNDED"
+            license_row.updated_at = now
+            for device in self.db.scalars(
+                select(Device).where(
+                    Device.license_id == license_row.id,
+                    Device.status == "ACTIVE",
+                )
+            ):
+                device.status = "REVOKED"
+                device.deactivated_at = now
+                device.last_seen_at = now
+
+        event.status = "PROCESSED"
+        event.processed_at = utcnow()
+        self.db.commit()
+
