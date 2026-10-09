@@ -199,6 +199,9 @@ class LemonSqueezyClient:
             "product_options": {
                 "enabled_variants": [settings.lemonsqueezy_extra_device_variant_id],
             },
+            "checkout_options": {
+                "discount": False,
+            },
             "checkout_data": {
                 "email": email,
                 "custom": {

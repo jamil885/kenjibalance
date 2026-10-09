@@ -237,8 +237,13 @@ class LicenseService:
             if activation.license_key.expires_at is not None:
                 raise LicenseInvalid("KenjiBalance requires a perpetual license")
             provider_limit = activation.license_key.activation_limit
-            if provider_limit is None or provider_limit < 2:
-                raise LicenseInvalid("KenjiBalance license activation limit is misconfigured")
+            expected_limit = (
+                existing_license.effective_device_limit if existing_license is not None else 2
+            )
+            if provider_limit != expected_limit:
+                raise LicenseInvalid(
+                    "KenjiBalance license activation limit is misconfigured"
+                )
         except LicenseError:
             try:
                 self.client.deactivate(license_key, activation.instance.id)
