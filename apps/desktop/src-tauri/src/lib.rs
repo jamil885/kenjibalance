@@ -1,3 +1,4 @@
+mod licensing;
 mod smoke;
 pub use smoke::run_smoke_test;
 
@@ -43,6 +44,7 @@ use ledgeria_reliability_domain::{AuditEvent, BackupRecord, DocumentRecord};
 struct AppState {
     database_path: PathBuf,
     document_root: PathBuf,
+    license_state_path: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -86,6 +88,35 @@ fn fiscal_service(state: &State<'_, AppState>) -> Result<FiscalService<SqliteFis
 
 fn reliability_service(state: &State<'_, AppState>) -> ReliabilityService<SqliteReliabilityRepository> {
     ReliabilityService::new(SqliteReliabilityRepository::new(state.database_path.clone()), state.document_root.clone())
+}
+
+#[tauri::command]
+fn get_access_status(state: State<'_, AppState>) -> licensing::AccessStatus {
+    licensing::access_status(&state.license_state_path)
+}
+
+#[tauri::command]
+async fn request_trial_code(email: String) -> Result<licensing::RequestCodeResult, String> {
+    licensing::request_trial_code(&email).await
+}
+
+#[tauri::command]
+async fn start_trial_access(
+    verification_id: String,
+    email: String,
+    code: String,
+    state: State<'_, AppState>,
+) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::start_trial(&state_path, &verification_id, &email, &code).await
+}
+
+#[tauri::command]
+async fn refresh_trial_access(
+    state: State<'_, AppState>,
+) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::refresh_trial(&state_path).await
 }
 
 #[tauri::command]
@@ -536,10 +567,15 @@ pub fn run() {
 
             let document_root = app_data_dir.join("documents");
             std::fs::create_dir_all(&document_root).map_err(|error| format!("No se pudo crear el directorio documental: {error}"))?;
-            app.manage(AppState { database_path, document_root });
+            let license_state_path = app_data_dir.join("access-state.json");
+            app.manage(AppState { database_path, document_root, license_state_path });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_access_status,
+            request_trial_code,
+            start_trial_access,
+            refresh_trial_access,
             get_foundation_status,
             get_local_workspace,
             create_local_workspace,
