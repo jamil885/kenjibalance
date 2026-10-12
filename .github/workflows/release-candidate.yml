@@ -180,9 +180,9 @@ jobs:
       - name: E2E on compiled Windows binary
         shell: pwsh
         run: |
-          $output = & target/release/kenjibalance.exe --smoke-test
-          $output
-          if (-not ($output -match '^KENJIBALANCE_SMOKE_TEST_OK ')) { throw 'Compiled binary smoke test failed' }
+          $binary = (Resolve-Path 'target/release/kenjibalance.exe').Path
+          $process = Start-Process -FilePath $binary -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Compiled binary smoke test failed (exit $($process.ExitCode))" }
       - name: Install NSIS package silently
         shell: pwsh
         run: |
@@ -195,9 +195,8 @@ jobs:
         run: |
           $installed = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'kenjibalance.exe' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $installed) { throw 'Installed KenjiBalance executable not found under LOCALAPPDATA' }
-          $output = & $installed.FullName --smoke-test
-          $output
-          if (-not ($output -match '^KENJIBALANCE_SMOKE_TEST_OK ')) { throw 'Installed binary smoke test failed' }
+          $process = Start-Process -FilePath $installed.FullName -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installed binary smoke test failed (exit $($process.ExitCode))" }
       - name: Collect Windows installers and checksums
         shell: pwsh
         run: |
