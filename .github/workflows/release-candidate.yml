@@ -118,7 +118,20 @@ jobs:
           libwebkit2gtk-4.1-dev build-essential curl wget file
           libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - run: npm ci
+      - name: Verify embedded licensing configuration
+        env:
+          KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
+          KENJIBALANCE_LICENSE_PUBLIC_KEY_B64: ${{ vars.KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KENJIBALANCE_LICENSE_API_URL"
+          test -n "$KENJIBALANCE_LICENSE_PUBLIC_KEY_B64"
+          [[ "$KENJIBALANCE_LICENSE_API_URL" == https://* ]] || { echo "License API URL must use HTTPS"; exit 1; }
       - name: Build Debian and AppImage bundles
+        env:
+          KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
+          KENJIBALANCE_LICENSE_PUBLIC_KEY_B64: ${{ vars.KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 }}
         run: npm run tauri -- build --bundles deb,appimage
       - name: Install Debian package
         shell: bash
@@ -175,7 +188,19 @@ jobs:
         with:
           toolchain: "1.99.0"
       - run: npm ci
+      - name: Verify embedded licensing configuration
+        env:
+          KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
+          KENJIBALANCE_LICENSE_PUBLIC_KEY_B64: ${{ vars.KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:KENJIBALANCE_LICENSE_API_URL)) { throw 'KENJIBALANCE_LICENSE_API_URL repository variable is required' }
+          if ([string]::IsNullOrWhiteSpace($env:KENJIBALANCE_LICENSE_PUBLIC_KEY_B64)) { throw 'KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 repository variable is required' }
+          if (-not $env:KENJIBALANCE_LICENSE_API_URL.StartsWith('https://')) { throw 'License API URL must use HTTPS' }
       - name: Build NSIS and MSI bundles
+        env:
+          KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
+          KENJIBALANCE_LICENSE_PUBLIC_KEY_B64: ${{ vars.KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 }}
         run: npm run tauri -- build --bundles nsis,msi
       - name: E2E on compiled Windows binary
         shell: pwsh
