@@ -15,8 +15,8 @@ The cleanup command removes **only** OTP verification rows whose expiration prec
 ```sh
 cd services/license-api
 python -m pytest tests/test_retention.py
-python scripts/cleanup_expired_verifications.py
-python scripts/cleanup_expired_verifications.py --apply
+python -m scripts.cleanup_expired_verifications
+python -m scripts.cleanup_expired_verifications --apply
 ```
 Run only after confirming connection to intended database and inspecting dry-run counts. A separate trusted scheduler is required for automatic execution; **none is configured here**.
 
