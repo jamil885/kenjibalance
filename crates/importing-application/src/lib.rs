@@ -1,3 +1,6 @@
+mod accounting;
+pub use accounting::{preview_accounting_file, suggest_accounting_mapping, AccountingColumnMapping, AccountingImportEntry, AccountingImportIssue, AccountingImportLine, AccountingImportPreview};
+
 use std::{fs, path::{Path, PathBuf}};
 
 use calamine::{open_workbook_auto, Reader};
