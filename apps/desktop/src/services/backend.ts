@@ -103,11 +103,18 @@ export type AccountingColumnMapping = {
 export type AccountingImportIssue = { row: number; message: string };
 export type AccountingImportLine = { sourceRow: number; accountCode: string; description: string; debitMinor: number; creditMinor: number };
 export type AccountingImportEntry = { sourceId: string; date: string; description: string; lines: AccountingImportLine[]; debitMinor: number; creditMinor: number };
-export type AccountingImportPreview = { fileName: string; headers: string[]; mapping: AccountingColumnMapping | null; entries: AccountingImportEntry[]; issues: AccountingImportIssue[]; canImport: boolean };
+export type AccountingImportPreview = { fileSha256: string; fileName: string; headers: string[]; mapping: AccountingColumnMapping | null; entries: AccountingImportEntry[]; issues: AccountingImportIssue[]; canImport: boolean };
 export async function previewAccountingImport(
   filePath: string, sheetName: string | null, mapping: AccountingColumnMapping | null,
 ): Promise<AccountingImportPreview> {
   return invoke<AccountingImportPreview>("preview_accounting_import", { filePath, sheetName, mapping });
+}
+
+export async function confirmAccountingImport(
+  organizationId: string, createdBy: string, filePath: string, sheetName: string | null,
+  mapping: AccountingColumnMapping, expectedSha256: string,
+): Promise<number> {
+  return invoke<number>("confirm_accounting_import", { organizationId, createdBy, filePath, sheetName, mapping, expectedSha256 });
 }
 
 export type CreateAccountCommand = {
