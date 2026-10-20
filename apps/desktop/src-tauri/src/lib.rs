@@ -17,7 +17,7 @@ use ledgeria_banking_application::{
     StartReconciliationCommand,
 };
 use ledgeria_banking_domain::{BankAccount, BankAccountSummary, BankTransaction, MatchCandidate, Reconciliation};
-use ledgeria_importing_application::{ImportingService, AccountingColumnMapping, AccountingImportPreview, preview_accounting_file};
+use ledgeria_importing_application::{ImportingService, AccountingColumnMapping, AccountingImportPreview, preview_accounting_file, ChartImportPreview, preview_chart_file};
 use ledgeria_importing_domain::{BankColumnMapping, ImportFileInspection};
 use ledgeria_operations_application::{
     CreatePayableCommand, CreateReceivableCommand, OperationsService, PartyCommand,
@@ -252,6 +252,23 @@ fn confirm_accounting_import(
     }
     SqliteAccountingRepository::new(state.database_path.clone())
         .commit_accounting_import(&organization_id, &created_by, &preview)
+}
+
+#[tauri::command]
+fn preview_chart_import(file_path:String, sheet_name:Option<String>) -> Result<ChartImportPreview,String> {
+    preview_chart_file(&file_path,sheet_name.as_deref()).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn confirm_chart_import(organization_id:String,file_path:String,sheet_name:Option<String>,expected_sha256:String,state:State<'_,AppState>) -> Result<usize,String> {
+    let preview=preview_chart_file(&file_path,sheet_name.as_deref()).map_err(|e|e.to_string())?;
+    if preview.file_sha256!=expected_sha256 {return Err("El archivo del catálogo cambió. Analízalo de nuevo.".into());}
+    SqliteAccountingRepository::new(state.database_path.clone()).commit_chart_import(&organization_id,&preview)
+}
+#[tauri::command]
+fn confirm_opening_import(organization_id:String,created_by:String,file_path:String,sheet_name:Option<String>,mapping:AccountingColumnMapping,expected_sha256:String,state:State<'_,AppState>) -> Result<usize,String> {
+    let preview=preview_accounting_file(&file_path,sheet_name.as_deref(),Some(mapping)).map_err(|e|e.to_string())?;
+    if preview.file_sha256!=expected_sha256 {return Err("El archivo de apertura cambió. Analízalo de nuevo.".into());}
+    SqliteAccountingRepository::new(state.database_path.clone()).commit_opening_import(&organization_id,&created_by,&preview)
 }
 
 #[tauri::command]
@@ -693,6 +710,9 @@ pub fn run() {
             create_account,
             preview_accounting_import,
             confirm_accounting_import,
+            preview_chart_import,
+            confirm_chart_import,
+            confirm_opening_import,
             initialize_default_chart,
             update_account,
             list_accounting_periods,
