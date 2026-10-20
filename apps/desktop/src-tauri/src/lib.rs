@@ -17,7 +17,7 @@ use ledgeria_banking_application::{
     StartReconciliationCommand,
 };
 use ledgeria_banking_domain::{BankAccount, BankAccountSummary, BankTransaction, MatchCandidate, Reconciliation};
-use ledgeria_importing_application::ImportingService;
+use ledgeria_importing_application::{ImportingService, AccountingColumnMapping, AccountingImportPreview, preview_accounting_file};
 use ledgeria_importing_domain::{BankColumnMapping, ImportFileInspection};
 use ledgeria_operations_application::{
     CreatePayableCommand, CreateReceivableCommand, OperationsService, PartyCommand,
@@ -222,6 +222,16 @@ fn create_local_workspace(legal_name: String, state: State<'_, AppState>) -> Res
 #[tauri::command]
 fn list_accounts(organization_id: String, state: State<'_, AppState>) -> Result<Vec<Account>, String> {
     accounting_service(&state).list_accounts(&organization_id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn preview_accounting_import(
+    file_path: String,
+    sheet_name: Option<String>,
+    mapping: Option<AccountingColumnMapping>,
+) -> Result<AccountingImportPreview, String> {
+    preview_accounting_file(&file_path, sheet_name.as_deref(), mapping)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -661,6 +671,7 @@ pub fn run() {
             create_local_workspace,
             list_accounts,
             create_account,
+            preview_accounting_import,
             initialize_default_chart,
             update_account,
             list_accounting_periods,
