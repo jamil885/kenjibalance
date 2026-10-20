@@ -4,7 +4,7 @@ use ledgeria_accounting_domain::{Account, AccountType, AccountingDate, Accountin
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use crate::SqliteAccountingRepository;
-use super::{insert_entry_draft, insert_lines, take_next_entry_number};
+use crate::accounting::{insert_entry_draft, insert_lines, take_next_entry_number};
 
 /// Confirma todos los asientos válidos bajo una única transacción SQLite IMMEDIATE.
 /// El identificador se deriva de organización, hash del archivo e ID del asiento:
