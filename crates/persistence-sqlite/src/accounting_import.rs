@@ -16,6 +16,14 @@ impl SqliteAccountingRepository {
         created_by: &str,
         preview: &AccountingImportPreview,
     ) -> Result<usize, String> {
+        self.commit_import_kind(organization_id, created_by, preview, false)
+    }
+
+    pub fn commit_opening_import(&self, organization_id: &str, created_by: &str, preview: &AccountingImportPreview) -> Result<usize,String> {
+        self.commit_import_kind(organization_id, created_by, preview, true)
+    }
+
+    fn commit_import_kind(&self, organization_id: &str, created_by: &str, preview: &AccountingImportPreview, opening: bool) -> Result<usize,String> {
         if organization_id.trim().is_empty() || created_by.trim().is_empty() {
             return Err("Organización y usuario obligatorios".into());
         }
@@ -31,6 +39,11 @@ impl SqliteAccountingRepository {
             "SELECT base_currency FROM organizations WHERE id=?1",
             params![organization_id], |r| r.get(0),
         ).map_err(|e| e.to_string())?;
+        if opening {
+            let count:i64=tx.query_row("SELECT COUNT(*) FROM journal_entries WHERE organization_id=?1",params![organization_id],|r|r.get(0)).map_err(|e|e.to_string())?;
+            if count!=0 {return Err("Los saldos iniciales solo se importan antes de registrar asientos en la organización".into());}
+            if preview.entries.len()!=1 {return Err("La apertura debe contener un único asiento contable cuadrado".into());}
+        }
         let mut account_map: HashMap<String, Account> = HashMap::new();
         {
             let mut stmt = tx.prepare("SELECT id, code, account_type, normal_balance, is_postable, is_active FROM accounts WHERE organization_id=?1").map_err(|e|e.to_string())?;
@@ -48,7 +61,7 @@ impl SqliteAccountingRepository {
             if item.source_id.trim().is_empty() || !seen.insert(item.source_id.clone()) {
                 return Err("Número de asiento vacío o repetido".into());
             }
-            let raw = format!("{}:{}:{}", organization_id,preview.file_sha256,item.source_id);
+            let raw = format!("{}:{}:{}:{}", organization_id,preview.file_sha256,item.source_id,if opening {"opening"} else {"ordinary"});
             let id = format!("je_imp_{:x}",Sha256::digest(raw.as_bytes()));
             let exists: Option<i64> = tx.query_row("SELECT 1 FROM journal_entries WHERE organization_id=?1 AND id=?2",params![organization_id,id],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
             if exists.is_some(){return Err(format!("El asiento {} de este archivo ya fue importado",item.source_id));}
@@ -75,7 +88,7 @@ impl SqliteAccountingRepository {
                 id, organization_id:organization_id.into(),period_id:period.id.clone(),entry_number:None,
                 date:AccountingDate::parse(item.date.clone()).map_err(|e|e.to_string())?,
                 description:if item.description.trim().is_empty(){format!("Asiento importado {}",item.source_id)}else{item.description.clone()},
-                kind:EntryKind::Ordinary,status:EntryStatus::Draft,base_currency:currency.clone(),
+                kind:if opening {EntryKind::Opening} else {EntryKind::Ordinary},status:EntryStatus::Draft,base_currency:currency.clone(),
                 reversal_of_entry_id:None,created_by:created_by.into(),lines,
             };
             entry.validate_for_posting(&period,&used_accounts).map_err(|e|format!("Asiento {}: {e}",item.source_id))?;
