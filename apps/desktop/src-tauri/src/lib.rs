@@ -235,6 +235,26 @@ fn preview_accounting_import(
 }
 
 #[tauri::command]
+fn confirm_accounting_import(
+    organization_id: String,
+    created_by: String,
+    file_path: String,
+    sheet_name: Option<String>,
+    mapping: AccountingColumnMapping,
+    expected_sha256: String,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
+    // El backend vuelve a leer y validar; nunca confía en la vista previa del navegador.
+    let preview = preview_accounting_file(&file_path, sheet_name.as_deref(), Some(mapping))
+        .map_err(|error| error.to_string())?;
+    if preview.file_sha256 != expected_sha256 {
+        return Err("El archivo cambió desde la vista previa. Vuelve a analizarlo.".into());
+    }
+    SqliteAccountingRepository::new(state.database_path.clone())
+        .commit_accounting_import(&organization_id, &created_by, &preview)
+}
+
+#[tauri::command]
 fn create_account(command: CreateAccountCommand, state: State<'_, AppState>) -> Result<Account, String> {
     accounting_service(&state).create_account(command).map_err(|error| error.to_string())
 }
@@ -672,6 +692,7 @@ pub fn run() {
             list_accounts,
             create_account,
             preview_accounting_import,
+            confirm_accounting_import,
             initialize_default_chart,
             update_account,
             list_accounting_periods,
