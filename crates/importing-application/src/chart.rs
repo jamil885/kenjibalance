@@ -26,7 +26,7 @@ pub struct ChartImportPreview {
     pub can_import: bool,
 }
 fn normalize(value: &str) -> String {
-    value.trim().to_lowercase().replace([' ', '_', '-'], "")
+    value.trim().to_lowercase().replace(&[' ', '_', '-'][..], "")
 }
 fn type_value(raw: &str) -> Option<&'static str> {
     match normalize(raw).as_str() {
@@ -105,6 +105,19 @@ pub fn preview_chart_file(path: &str, sheet: Option<&str>) -> Result<ChartImport
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn previews_sample_chart_and_rejects_duplicate_codes() {
+        let path=std::env::temp_dir().join(format!("kb-chart-{}.csv",std::process::id()));
+        std::fs::write(&path,"Codigo,Nombre,Tipo,Naturaleza,Contabilizable,Padre\n1,ACTIVOS,Activo,Debito,No,\n1.1,Caja,Activo,Debito,Si,1\n").unwrap();
+        let preview=preview_chart_file(path.to_str().unwrap(),None).unwrap();
+        assert!(preview.can_import, "{:?}",preview.issues);
+        assert_eq!(preview.rows.len(),2);
+        std::fs::write(&path,"Codigo,Nombre,Tipo,Naturaleza,Contabilizable,Padre\n1,Caja,Activo,Debito,Si,\n1,Banco,Activo,Debito,Si,\n").unwrap();
+        let duplicate=preview_chart_file(path.to_str().unwrap(),None).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(!duplicate.can_import);
+        assert!(!duplicate.issues.is_empty());
+    }
     #[test]
     fn normalizes_basic_chart_values() {
         assert_eq!(type_value("Activo"),Some("asset"));
