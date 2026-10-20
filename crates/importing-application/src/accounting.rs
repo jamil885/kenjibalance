@@ -2,6 +2,7 @@
 //! No escribe en SQLite: la confirmacion y el commit transaccional son una etapa posterior.
 use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use super::{parse_table, ImportApplicationError};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +48,7 @@ pub struct AccountingImportEntry {
 #[serde(rename_all = "camelCase")]
 pub struct AccountingImportPreview {
     pub file_name: String,
+    pub file_sha256: String,
     pub headers: Vec<String>,
     pub mapping: Option<AccountingColumnMapping>,
     pub entries: Vec<AccountingImportEntry>,
@@ -81,6 +83,7 @@ pub fn preview_accounting_file(
     let (table, _) = parse_table(std::path::Path::new(path), sheet)?;
     let mapping = mapping.or_else(|| suggest_accounting_mapping(&table.headers));
     let mut preview = AccountingImportPreview {
+        file_sha256: format!("{:x}", sha2::Sha256::digest(std::fs::read(path)?)),
         file_name: std::path::Path::new(path).file_name()
             .and_then(|s| s.to_str()).unwrap_or("archivo").to_owned(),
         headers: table.headers.clone(),
