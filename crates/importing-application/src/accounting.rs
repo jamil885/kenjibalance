@@ -189,6 +189,31 @@ fn parse_amount_minor(value: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_balanced_csv_without_writing() {
+        let path = std::env::temp_dir().join(format!("kenjibalance-import-{}.csv", std::process::id()));
+        let data = "Asiento,Fecha,Cuenta,Concepto,Debe,Haber\nA1,2026-01-01,1.1.01,Caja,100.00,0\nA1,2026-01-01,3.1.01,Capital,0,100.00\n";
+        std::fs::write(&path, data).unwrap();
+        let result = preview_accounting_file(path.to_str().unwrap(), None, None).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(result.can_import);
+        assert!(result.issues.is_empty());
+        assert_eq!(result.entries.len(), 1);
+        assert_eq!(result.entries[0].debit_minor, 10000);
+        assert_eq!(result.entries[0].lines.len(), 2);
+    }
+    #[test]
+    fn rejects_unbalanced_csv() {
+        let path = std::env::temp_dir().join(format!("kenjibalance-invalid-import-{}.csv", std::process::id()));
+        let data = "Asiento,Fecha,Cuenta,Concepto,Debe,Haber\nA2,2026-01-01,1.1.01,Caja,100,0\nA2,2026-01-01,3.1.01,Capital,0,90\n";
+        std::fs::write(&path, data).unwrap();
+        let result = preview_accounting_file(path.to_str().unwrap(), None, None).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(!result.can_import);
+        assert_eq!(result.entries.len(), 0);
+        assert!(!result.issues.is_empty());
+    }
     #[test]
     fn rejects_bad_amounts() {
         assert_eq!(parse_amount_minor("12.34"),Some(1234));
