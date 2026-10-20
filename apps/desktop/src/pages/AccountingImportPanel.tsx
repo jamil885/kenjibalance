@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import {
-  previewAccountingImport, confirmAccountingImport,
+  previewAccountingImport, confirmAccountingImport, confirmOpeningImport,
   type LocalWorkspace,
   type AccountingColumnMapping,
   type AccountingImportPreview,
@@ -17,6 +17,7 @@ const fields: { key: keyof AccountingColumnMapping; label: string }[] = [
 ];
 
 export function AccountingImportPanel({ workspace, onImported }: { workspace: LocalWorkspace; onImported: () => Promise<void> }) {
+  const [opening, setOpening] = useState(false);
   const [path, setPath] = useState("");
   const [sheet, setSheet] = useState("");
   const [preview, setPreview] = useState<AccountingImportPreview | null>(null);
@@ -53,7 +54,8 @@ export function AccountingImportPanel({ workspace, onImported }: { workspace: Lo
     if (!preview?.canImport || !mapping || !path || !confirmation) return;
     setBusy(true); setError(null);
     try {
-      const count = await confirmAccountingImport(
+      const commit = opening ? confirmOpeningImport : confirmAccountingImport;
+      const count = await commit(
         workspace.organizationId, workspace.userId, path, sheet.trim() || null,
         mapping, preview.fileSha256,
       );
@@ -72,6 +74,7 @@ export function AccountingImportPanel({ workspace, onImported }: { workspace: Lo
         <p>Selecciona un archivo local, relaciona sus columnas y examina posibles errores antes de importar.</p>
         <div className="inline-alert">Los asientos se validan primero y solo se contabilizan al confirmar. La operación es indivisible: si hay errores, no se registra ninguno.</div>
       </div>
+      <label className="check-field"><input type="checkbox" checked={opening} onChange={event => {setOpening(event.target.checked);setConfirmation(false);}}/><span>Este archivo contiene el asiento de apertura (un único asiento, solo antes de registrar movimientos)</span></label>
       <div className="form-actions">
         <button className="secondary-button" type="button" onClick={() => void pickFile()} disabled={busy}>Seleccionar archivo</button>
         <button className="primary-button" type="button" onClick={() => void inspect(null)} disabled={busy || !path}>{busy ? "Validando…" : "Analizar archivo"}</button>
