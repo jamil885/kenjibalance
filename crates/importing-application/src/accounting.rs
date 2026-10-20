@@ -55,7 +55,7 @@ pub struct AccountingImportPreview {
 }
 
 fn key(s: &str) -> String {
-    s.trim().to_lowercase().replace([' ', '_', '-'], "")
+    s.trim().to_lowercase().replace(&[' ', '_', '-'][..], "")
 }
 
 pub fn suggest_accounting_mapping(headers: &[String]) -> Option<AccountingColumnMapping> {
