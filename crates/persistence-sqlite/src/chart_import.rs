@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use ledgeria_importing_application::ChartImportPreview;
-use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use crate::SqliteAccountingRepository;
 
