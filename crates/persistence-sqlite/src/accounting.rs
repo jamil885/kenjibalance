@@ -24,7 +24,7 @@ impl SqliteAccountingRepository {
         Self { path }
     }
 
-    fn connection(&self) -> Result<Connection, RepositoryError> {
+    pub(crate) fn connection(&self) -> Result<Connection, RepositoryError> {
         open_configured(&self.path).map_err(repo_error)
     }
 }
