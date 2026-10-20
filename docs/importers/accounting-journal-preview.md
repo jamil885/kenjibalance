@@ -18,7 +18,7 @@ A-0001,2026-01-01,3.1.01,Patrimonio de apertura,0,500.00
 
 ## Contrato
 
-`preview_accounting_file(path, sheet, mapping)` devuelve cabeceras, sugerencia de mapeo, asientos preparados, errores por fila y `can_import`. No escribe en SQLite. Si algún asiento es inválido, `can_import` es falso y ningún asiento debe persistirse.
+`preview_accounting_file(path, sheet, mapping)` devuelve cabeceras, sugerencia de mapeo, asientos preparados, errores por fila y `can_import`. La vista previa no escribe en SQLite. Si algún asiento es inválido, `can_import` es falso y ningún asiento debe persistirse.
 
 No está integrado todavía en la interfaz y NO crea ni contabiliza asientos. Los controles del motor contable deben volver a comprobar existencia/estado/tipo de cuentas, períodos abiertos, duplicados, suma cuadrada y pertenencia a organización antes de confirmar.
 
@@ -29,3 +29,21 @@ No está integrado todavía en la interfaz y NO crea ni contabiliza asientos. Lo
 3. Crear una importación **transaccional**, idempotente, auditable y reversible mediante asientos de contrapartida; prohibir confirmaciones parciales.
 4. Soportar catálogo de cuentas y saldos iniciales antes de migrar históricos.
 5. Ejecutar `cargo test -p ledgeria-importing-application`, `cargo clippy --workspace -- -D warnings`, pruebas con archivos grandes y exportaciones reales.
+
+
+## Fase 2: guardado atómico implementado en rama de desarrollo
+
+- La pestaña **Contabilidad → Importar Excel** permite elegir un archivo, mapear columnas, revisar asientos y confirmar con consentimiento explícito.
+- `confirm_accounting_import` vuelve a leer el archivo y comprueba su SHA-256. Nunca utiliza asientos enviados sin validación desde React.
+- `SqliteAccountingRepository::commit_accounting_import` abre una transacción **IMMEDIATE** y valida todos los asientos contra la organización, las cuentas activas y contabilizables, el período abierto y la partida doble.
+- Una falla en cualquier asiento revierte toda la transacción; las inserciones siguen las funciones ya existentes de contabilidad y asignan secuencias de diario.
+- Los IDs de los asientos se derivan de organización + hash del archivo + identificador de origen. Esto impide **reimportar el mismo archivo sin modificaciones**; aún falta una detección de equivalencias semánticas entre archivos diferentes.
+- Los importes se convierten a centavos enteros. La confirmación contabiliza directamente y no es reversible por simple borrado; antes de un lanzamiento comercial deben probarse restauración de backups y reversión contable.
+
+### Aún pendiente antes de fusionar
+
+- Ejecutar pruebas Rust con la toolchain real: `cargo test -p ledgeria-importing-application`, `cargo check --workspace`, `cargo clippy --workspace -- -D warnings`.
+- Pruebas de integración SQLite: importación correcta, rollback ante error tardío, duplicados y períodos cerrados.
+- Pruebas de UI end-to-end y archivos Excel grandes.
+- Importación de **catálogo de cuentas y saldos iniciales**: no implementada en esta PR.
+- Verificar coherencia de la vista previa y archivo confirmando si cambia mientras se realiza la importación; la huella se compara inmediatamente antes del commit.
