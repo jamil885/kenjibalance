@@ -117,6 +117,18 @@ export async function confirmAccountingImport(
   return invoke<number>("confirm_accounting_import", { organizationId, createdBy, filePath, sheetName, mapping, expectedSha256 });
 }
 
+export type ImportedChartRow = { sourceRow:number; code:string; name:string; accountType:string; normalBalance:string; isPostable:boolean; parentCode:string|null };
+export type ChartImportPreview = { fileSha256:string; fileName:string; rows:ImportedChartRow[]; issues:string[]; canImport:boolean };
+export function previewChartImport(filePath:string,sheetName:string|null):Promise<ChartImportPreview> {
+  return invoke<ChartImportPreview>("preview_chart_import",{filePath,sheetName});
+}
+export function confirmChartImport(organizationId:string,filePath:string,sheetName:string|null,expectedSha256:string):Promise<number> {
+  return invoke<number>("confirm_chart_import",{organizationId,filePath,sheetName,expectedSha256});
+}
+export function confirmOpeningImport(organizationId:string,createdBy:string,filePath:string,sheetName:string|null,mapping:AccountingColumnMapping,expectedSha256:string):Promise<number> {
+  return invoke<number>("confirm_opening_import",{organizationId,createdBy,filePath,sheetName,mapping,expectedSha256});
+}
+
 export type CreateAccountCommand = {
   organizationId: string;
   code: string;
