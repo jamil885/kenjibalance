@@ -47,3 +47,28 @@ No está integrado todavía en la interfaz y NO crea ni contabiliza asientos. Lo
 - Pruebas de UI end-to-end y archivos Excel grandes.
 - Importación de **catálogo de cuentas y saldos iniciales**: no implementada en esta PR.
 - Verificar coherencia de la vista previa y archivo confirmando si cambia mientras se realiza la importación; la huella se compara inmediatamente antes del commit.
+
+## Fase 3: importación de catálogo y saldos de apertura (rama experimental)
+
+**Catálogo**: `Contabilidad → Importar catálogo` acepta CSV o Excel con encabezados
+`Codigo,Nombre,Tipo,Naturaleza,Contabilizable,Padre`. Tipo en español
+(activo, pasivo, patrimonio, ingreso, costo, gasto) o inglés; naturaleza debe/haber;
+contabilizable sí/no. `Padre` es opcional. Vista previa por fila y confirmación
+SQLite atómica. **Medida de protección**: solo permite importar catálogo cuando
+la organización no tiene cuentas. Rechaza códigos repetidos, padres inexistentes,
+jerarquías cíclicas y padres con tipo distinto.
+
+**Saldos iniciales**: dentro de `Importar Excel` se puede marcar el archivo
+como **asiento de apertura**. Reutiliza la plantilla de asientos con un único número
+de asiento y partidas débito/crédito cuadradas. El sistema impide registrar apertura
+si ya existe cualquier asiento en la organización. Para empresas con saldos iniciales,
+se recomienda configurar primero catálogo y período contable correspondiente.
+
+**Advertencias antes de lanzamiento**:
+- No se ha compilado en un entorno Rust con dependencias reales; no fusionar todavía.
+- Verificar integridad mediante `cargo fmt --all --check`, `cargo test --workspace`,
+  `cargo clippy --workspace -- -D warnings`, `npm run build` y E2E Tauri.
+- Probar rollback si una cuenta falla a mitad del lote; múltiples organizaciones,
+  libros existentes, archivo alterado, segundo intento y periodos cerrados.
+- Reglas de apertura y mapeo deben probarse contra datos reales, siempre con backup.
+- Duplicación semántica entre dos archivos distintos aún no queda resuelta.
