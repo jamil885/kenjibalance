@@ -1,6 +1,6 @@
 //! Vista previa no destructiva de asientos importados de archivos CSV/Excel.
 //! No escribe en SQLite: la confirmacion y el commit transaccional son una etapa posterior.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use super::{parse_table, ImportApplicationError};
 
