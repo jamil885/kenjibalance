@@ -97,6 +97,19 @@ export type GeneralLedgerReport = {
   closingBalanceMinor: number;
 };
 
+export type AccountingColumnMapping = {
+  entry: string; date: string; account: string; description: string; debit: string; credit: string;
+};
+export type AccountingImportIssue = { row: number; message: string };
+export type AccountingImportLine = { sourceRow: number; accountCode: string; description: string; debitMinor: number; creditMinor: number };
+export type AccountingImportEntry = { sourceId: string; date: string; description: string; lines: AccountingImportLine[]; debitMinor: number; creditMinor: number };
+export type AccountingImportPreview = { fileName: string; headers: string[]; mapping: AccountingColumnMapping | null; entries: AccountingImportEntry[]; issues: AccountingImportIssue[]; canImport: boolean };
+export async function previewAccountingImport(
+  filePath: string, sheetName: string | null, mapping: AccountingColumnMapping | null,
+): Promise<AccountingImportPreview> {
+  return invoke<AccountingImportPreview>("preview_accounting_import", { filePath, sheetName, mapping });
+}
+
 export type CreateAccountCommand = {
   organizationId: string;
   code: string;
