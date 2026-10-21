@@ -21,6 +21,8 @@ class FakeVerifier:
 
 def staged(db, settings):
     cfg = settings.model_copy(update={
+        "environment": "development",
+        "paddle_sandbox": True,
         "license_key_pepper": "paddle-activation-test-pepper-1234",
         "license_encryption_key": Fernet.generate_key().decode(),
     })
