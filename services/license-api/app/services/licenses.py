@@ -183,6 +183,16 @@ class LicenseService:
         device_digest_hmac = device_hash(self.settings.device_hash_pepper, device_digest_value)
         existing_license = self._license_by_key(license_key)
 
+        if existing_license is not None and existing_license.provider == "paddle":
+            from app.services.paddle_devices import PaddleDeviceService
+            return PaddleDeviceService(self.db, self.settings, self.signer).activate(
+                existing_license, email=email, device_digest_value=device_digest_value,
+                installation_id=installation_id, device_name=device_name, platform=platform,
+            )
+
+        if license_key.startswith("KB-") and existing_license is None:
+            raise LicenseInvalid("license was not found")
+
         if existing_license is not None:
             if existing_license.email_hash != email_digest or existing_license.status != "ACTIVE":
                 raise LicenseInvalid("license is not active for this customer")
@@ -343,6 +353,11 @@ class LicenseService:
         license_row = self.db.get(License, device.license_id)
         if license_row is None or license_row.status != "ACTIVE":
             raise LicenseInvalid("license is not active")
+        if license_row.provider == "paddle":
+            from app.services.paddle_devices import PaddleDeviceService
+            return PaddleDeviceService(self.db, self.settings, self.signer).validate(
+                device, device_digest_value=device_digest_value
+            )
 
         try:
             validation = self.client.validate(
@@ -396,6 +411,12 @@ class LicenseService:
         license_row = self.db.get(License, device.license_id)
         if license_row is None:
             raise LicenseInvalid("license was not found")
+        if license_row.provider == "paddle":
+            from app.services.paddle_devices import PaddleDeviceService
+            PaddleDeviceService(self.db, self.settings, self.signer).deactivate(
+                device, device_digest_value=device_digest_value
+            )
+            return
         try:
             result = self.client.deactivate(
                 self.cipher.decrypt(license_row.provider_license_key_ciphertext),
