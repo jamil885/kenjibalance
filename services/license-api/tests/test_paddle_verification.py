@@ -22,7 +22,11 @@ def fake_client(*, status="completed", price_id="pri_01m5dzg75gr2trh2nytgahrf93"
 
 
 def verifier(settings, **kwargs):
-    cfg = settings.model_copy(update={"paddle_api_key": "dummy-test-key"})
+    cfg = settings.model_copy(update={
+        "paddle_api_key": "dummy-test-key",
+        "paddle_main_price_id": "pri_01m5dzg75gr2trh2nytgahrf93",
+        "paddle_extra_device_price_id": "pri_01m5dzkt763zextq3e4skat7ca",
+    })
     return PaddleVerificationClient(cfg, fake_client(**kwargs))
 
 
@@ -53,4 +57,4 @@ def test_cannot_verify_simulation_id(settings):
 
 def test_requires_private_api_key(settings):
     with pytest.raises(PaddleVerificationError):
-        PaddleVerificationClient(settings)
+        PaddleVerificationClient(settings.model_copy(update={"paddle_api_key": None}))
