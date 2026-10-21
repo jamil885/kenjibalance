@@ -80,7 +80,7 @@ async def paddle_webhook(
     settings: Annotated[Settings, Depends(get_settings)],
     paddle_signature: Annotated[str | None, Header(alias="Paddle-Signature")] = None,
 ) -> dict[str, str]:
-    """Sandbox intake only: records valid events; DOES NOT grant or revoke licenses."""
+    """Persist signed events; defer purchase verification and fulfillment."""
     if not settings.paddle_webhook_secret:
         raise HTTPException(status_code=503, detail="Paddle webhook secret is not configured")
     raw = await request.body()
@@ -106,10 +106,21 @@ async def paddle_webhook(
         WebhookEvent.dedupe_key == event_id,
     )):
         return {"status": "duplicate"}
+    is_simulation = event_id.startswith("ntfsimevt_")
+    transaction_id = None
+    if event_type == "transaction.completed" and not is_simulation:
+        data = payload.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("id"), str):
+            raise HTTPException(status_code=400, detail="missing Paddle transaction")
+        candidate = data["id"]
+        if not candidate.startswith("txn_") or len(candidate) > 128:
+            raise HTTPException(status_code=400, detail="invalid Paddle transaction ID")
+        transaction_id = candidate
     db.add(WebhookEvent(
         provider="paddle",
         dedupe_key=event_id,
         event_type=event_type,
+        transaction_id=transaction_id,
         status="RECEIVED",
         received_at=utcnow(),
         processed_at=None,
@@ -119,5 +130,6 @@ async def paddle_webhook(
     except IntegrityError:
         db.rollback()
         return {"status": "duplicate"}
-    # No fulfillment occurs in this phase. Do not treat recorded as license issued.
+    # Simulation events and unrelated events have no transaction ID and cannot be fulfilled.
+    # This endpoint never issues a license or calls the Paddle API.
     return {"status": "recorded"}
