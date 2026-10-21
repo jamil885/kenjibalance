@@ -34,6 +34,43 @@ class PaddleVerificationClient:
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             raise PaddleVerificationError("Paddle API verification failed") from exc
 
+
+    def verify_no_refund(self, transaction_id: str) -> None:
+        """Fail closed if Paddle reports refunds or disputes, including pending ones."""
+        if not transaction_id.startswith("txn_") or len(transaction_id) > 128:
+            raise PaddleVerificationError("invalid transaction identifier")
+        base = "https://sandbox-api.paddle.com" if self.settings.paddle_sandbox else "https://api.paddle.com"
+        url = base + "/adjustments"
+        params = {"transaction_id": transaction_id, "per_page": 50}
+        for _ in range(20):
+            try:
+                response = self.client.get(url, params=params, headers={
+                    "Authorization": f"Bearer {self.settings.paddle_api_key}",
+                    "Paddle-Version": "1",
+                    "Accept": "application/json",
+                })
+                response.raise_for_status()
+                payload = response.json()
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                raise PaddleVerificationError("could not verify Paddle refunds") from exc
+            if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+                raise PaddleVerificationError("invalid Paddle adjustments response")
+            for adjustment in payload["data"]:
+                if not isinstance(adjustment, dict) or adjustment.get("transaction_id") != transaction_id:
+                    raise PaddleVerificationError("unexpected Paddle adjustment")
+                if adjustment.get("action") in {"refund", "chargeback", "chargeback_warning"} and adjustment.get("status") != "rejected":
+                    raise PaddleVerificationError("purchase has a refund or dispute")
+            pagination = (payload.get("meta") or {}).get("pagination")
+            if not isinstance(pagination, dict) or not isinstance(pagination.get("has_more"), bool):
+                raise PaddleVerificationError("invalid Paddle pagination")
+            if not pagination["has_more"]:
+                return
+            next_url = pagination.get("next")
+            if not isinstance(next_url, str) or not next_url.startswith(base + "/adjustments?"):
+                raise PaddleVerificationError("invalid Paddle pagination URL")
+            url, params = next_url, None
+        raise PaddleVerificationError("Paddle adjustments pagination exceeded safe limit")
+
     def verify_main_purchase(self, transaction_id: str) -> tuple[str, str]:
         """Return verified transaction ID and buyer email; do not issue a license."""
         if not transaction_id.startswith("txn_") or len(transaction_id) > 128:
