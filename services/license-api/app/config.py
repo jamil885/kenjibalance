@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     license_key_pepper: str | None = None
     license_encryption_key: str | None = None
 
+    paddle_api_key: str | None = None
     paddle_webhook_secret: str | None = None
     paddle_sandbox: bool = True
     paddle_main_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
