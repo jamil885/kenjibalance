@@ -206,17 +206,20 @@ class LicenseManagementService:
         device = self.db.get(Device, device_id)
         if device is None or device.license_id != license_row.id or device.status != "ACTIVE":
             raise LicenseInvalid("selected device is not active for this license")
-        try:
-            result = self.client.deactivate(
-                self.cipher.decrypt(license_row.provider_license_key_ciphertext),
-                device.provider_instance_id or "",
-            )
-        except ProviderRejected as exc:
-            raise LicenseInvalid(str(exc)) from exc
-        except ProviderError as exc:
-            raise ProviderUnavailable(str(exc)) from exc
-        if not result.deactivated:
-            raise LicenseInvalid(result.error or "device could not be deactivated")
+        if license_row.provider == "lemonsqueezy":
+            try:
+                result = self.client.deactivate(
+                    self.cipher.decrypt(license_row.provider_license_key_ciphertext),
+                    device.provider_instance_id or "",
+                )
+            except ProviderRejected as exc:
+                raise LicenseInvalid(str(exc)) from exc
+            except ProviderError as exc:
+                raise ProviderUnavailable(str(exc)) from exc
+            if not result.deactivated:
+                raise LicenseInvalid(result.error or "device could not be deactivated")
+        elif license_row.provider != "paddle":
+            raise LicenseInvalid("unsupported license provider")
         now = utcnow()
         device.status = "DEACTIVATED"
         device.deactivated_at = now
