@@ -58,3 +58,33 @@ def test_cannot_verify_simulation_id(settings):
 def test_requires_private_api_key(settings):
     with pytest.raises(PaddleVerificationError):
         PaddleVerificationClient(settings.model_copy(update={"paddle_api_key": None}))
+
+
+def test_no_adjustments_permits_approval(settings):
+    cfg = settings.model_copy(update={"paddle_api_key": "dummy-test-key"})
+    def reply(request):
+        return httpx.Response(200, json={"data": [], "meta": {"pagination": {"has_more": False}}})
+    client = httpx.Client(transport=httpx.MockTransport(reply))
+    PaddleVerificationClient(cfg, client).verify_no_refund("txn_test123")
+
+
+@pytest.mark.parametrize("status", ["approved", "pending_approval"])
+def test_refund_blocks_license_activation(settings, status):
+    cfg = settings.model_copy(update={"paddle_api_key": "dummy-test-key"})
+    def reply(request):
+        return httpx.Response(200, json={
+            "data": [{"transaction_id": "txn_test123", "action": "refund", "status": status}],
+            "meta": {"pagination": {"has_more": False}},
+        })
+    client = httpx.Client(transport=httpx.MockTransport(reply))
+    with pytest.raises(PaddleVerificationError, match="refund"):
+        PaddleVerificationClient(cfg, client).verify_no_refund("txn_test123")
+
+
+def test_adjustment_api_failure_blocks_activation(settings):
+    cfg = settings.model_copy(update={"paddle_api_key": "dummy-test-key"})
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda req: httpx.Response(503)
+    ))
+    with pytest.raises(PaddleVerificationError):
+        PaddleVerificationClient(cfg, client).verify_no_refund("txn_test123")
