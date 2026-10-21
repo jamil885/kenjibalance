@@ -4,13 +4,13 @@ import pytest
 from app.services.paddle_verification import PaddleVerificationClient, PaddleVerificationError
 
 
-def fake_client(*, status="completed", price_id="pri_01m5dzkt763zextq3e4skat7ca", quantity=1):
+def fake_client(*, status="completed", price_id="pri_01m5dzg75gr2trh2nytgahrf93", quantity=1, product_id="pro_01m5dze00fnh7drcyt8dpcp7gy", amount="15000"):
     def respond(request):
         if request.url.path.startswith("/transactions/"):
             return httpx.Response(200, json={"data": {
                 "id": "txn_test123", "status": status, "subscription_id": None,
                 "customer_id": "ctm_test123", "items": [{
-                    "quantity": quantity, "price": {"id": price_id, "billing_cycle": None}
+                    "quantity": quantity, "price": {"id": price_id, "billing_cycle": None, "product_id": product_id, "unit_price": {"amount": amount, "currency_code": "USD"}}
                 }],
             }})
         if request.url.path.startswith("/customers/"):
@@ -37,6 +37,9 @@ def test_valid_completed_transaction(settings):
     {"status": "draft"},
     {"price_id": "pri_not_our_product"},
     {"quantity": 2},
+    {"price_id": "pri_01m5dzkt763zextq3e4skat7ca", "product_id": "pro_01m5dzhngxvdxkfp1mma4ejz4k", "amount": "5000"},
+    {"product_id": "pro_wrong"},
+    {"amount": "5000"},
 ])
 def test_reject_unapproved_purchases(settings, kwargs):
     with pytest.raises(PaddleVerificationError):
