@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     license_key_pepper: str | None = None
     license_encryption_key: str | None = None
 
+    paddle_webhook_secret: str | None = None
+    paddle_sandbox: bool = True
+    paddle_main_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
+    paddle_extra_device_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
+
     lemonsqueezy_api_key: str | None = None
     lemonsqueezy_webhook_secret: str | None = None
     lemonsqueezy_store_id: int | None = None
