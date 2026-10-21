@@ -4,7 +4,13 @@ import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy import select
+
+from app.models.webhook_event import WebhookEvent
+from app.security.paddle import verify_paddle_signature
+from app.services.licenses import utcnow
 
 from app.config import Settings, get_settings
 from app.db.session import get_db
@@ -65,3 +71,50 @@ async def lemonsqueezy_webhook(
             detail={"code": exc.code, "message": str(exc), **exc.data},
         ) from exc
     return {"status": "ok"}
+
+
+@router.post("/paddle")
+async def paddle_webhook(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    paddle_signature: Annotated[str | None, Header(alias="Paddle-Signature")] = None,
+) -> dict[str, str]:
+    """Sandbox intake only: records valid events; DOES NOT grant or revoke licenses."""
+    if not settings.paddle_webhook_secret:
+        raise HTTPException(status_code=503, detail="Paddle webhook secret is not configured")
+    raw = await request.body()
+    if not verify_paddle_signature(raw, paddle_signature, settings.paddle_webhook_secret):
+        raise HTTPException(status_code=401, detail="invalid Paddle webhook signature")
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="invalid Paddle webhook JSON") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="invalid Paddle webhook payload")
+    event_id = payload.get("event_id")
+    event_type = payload.get("event_type")
+    if not isinstance(event_id, str) or not event_id.startswith("evt_"):
+        raise HTTPException(status_code=400, detail="missing Paddle event ID")
+    if not isinstance(event_type, str) or len(event_type) > 64:
+        raise HTTPException(status_code=400, detail="invalid Paddle event type")
+    if db.scalar(select(WebhookEvent.id).where(
+        WebhookEvent.provider == "paddle",
+        WebhookEvent.dedupe_key == event_id,
+    )):
+        return {"status": "duplicate"}
+    db.add(WebhookEvent(
+        provider="paddle",
+        dedupe_key=event_id,
+        event_type=event_type,
+        status="RECEIVED",
+        received_at=utcnow(),
+        processed_at=None,
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return {"status": "duplicate"}
+    # No fulfillment occurs in this phase. Do not treat recorded as license issued.
+    return {"status": "recorded"}
