@@ -54,6 +54,15 @@ class PaddleVerificationClient:
             raise PaddleVerificationError("transaction price does not match KenjiBalance")
         if price.get("billing_cycle") is not None:
             raise PaddleVerificationError("recurring prices are not supported")
+        # Verify the product itself, not only its price ID.
+        if price.get("product_id") != "pro_01m5dze00fnh7drcyt8dpcp7gy":
+            raise PaddleVerificationError("incorrect KenjiBalance product")
+        unit_price = price.get("unit_price")
+        if not isinstance(unit_price, dict) or (
+            unit_price.get("amount") != "15000"
+            or unit_price.get("currency_code") != "USD"
+        ):
+            raise PaddleVerificationError("incorrect KenjiBalance catalog price")
         customer_id = transaction.get("customer_id")
         if not isinstance(customer_id, str) or not customer_id.startswith("ctm_"):
             raise PaddleVerificationError("missing customer")
