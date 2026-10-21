@@ -31,8 +31,8 @@ class Settings(BaseSettings):
     paddle_api_key: str | None = None
     paddle_webhook_secret: str | None = None
     paddle_sandbox: bool = True
-    paddle_main_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
-    paddle_extra_device_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
+    paddle_main_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
+    paddle_extra_device_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
 
     lemonsqueezy_api_key: str | None = None
     lemonsqueezy_webhook_secret: str | None = None
