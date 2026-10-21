@@ -94,7 +94,7 @@ async def paddle_webhook(
         raise HTTPException(status_code=400, detail="invalid Paddle webhook payload")
     event_id = payload.get("event_id")
     event_type = payload.get("event_type")
-    if not isinstance(event_id, str) or not event_id.startswith("evt_"):
+    if not isinstance(event_id, str) or not (\n        event_id.startswith("evt_")\n        or (settings.paddle_sandbox and event_id.startswith("ntfsimevt_"))\n    ):
         raise HTTPException(status_code=400, detail="missing Paddle event ID")
     if not isinstance(event_type, str) or len(event_type) > 64:
         raise HTTPException(status_code=400, detail="invalid Paddle event type")
