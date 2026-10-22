@@ -17,13 +17,14 @@ from app.services.license_crypto import LicenseKeyCipher
 from app.services.paddle_delivery import prepare_paddle_license_delivery
 from app.services.paddle_verification import PaddleVerificationClient
 from app.services.resend_license import ResendLicenseClient, license_email_payload
+from app.services.nitrosend_license import NitrosendLicenseClient, nitrosend_license_payload
 
 
 def send_prepared_paddle_license(
     db: Session,
     settings: Settings,
     verifier: PaddleVerificationClient,
-    resend: ResendLicenseClient,
+    resend: ResendLicenseClient | NitrosendLicenseClient,
     transaction_id: str,
 ) -> tuple[str, bool]:
     """Send a previously prepared license once; return (status, sent_now).
@@ -33,8 +34,11 @@ def send_prepared_paddle_license(
     """
     if settings.environment != "development" or not settings.paddle_sandbox:
         raise ValueError("manual license delivery is sandbox-only")
-    if settings.email_delivery != "resend" or not settings.email_from:
-        raise ValueError("Resend delivery is not configured")
+    if settings.email_delivery not in {"resend", "nitrosend"}:
+        raise ValueError("transactional email delivery is not configured")
+    sender = settings.email_from if settings.email_delivery == "resend" else settings.nitrosend_from
+    if not sender:
+        raise ValueError("email sender is not configured")
     if not settings.license_encryption_key or not settings.license_key_pepper:
         raise ValueError("license secrets are not configured")
     preview = prepare_paddle_license_delivery(db, settings, verifier, transaction_id)
@@ -57,8 +61,9 @@ def send_prepared_paddle_license(
     )
     if license_key_hash(settings.license_key_pepper, raw_key) != license_row.license_key_hash:
         raise ValueError("stored license key integrity failed")
-    payload = license_email_payload(
-        sender=settings.email_from,
+    payload_factory = license_email_payload if settings.email_delivery == "resend" else nitrosend_license_payload
+    payload = payload_factory(
+        sender=sender,
         recipient=preview.recipient,
         license_key=raw_key,
     )
