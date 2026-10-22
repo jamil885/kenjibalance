@@ -22,6 +22,8 @@ class FakeVerifier:
 
 def test_only_real_queued_transaction_can_stage_a_pending_license(db, settings):
     cfg = settings.model_copy(update={
+        "environment": "development",
+        "paddle_sandbox": True,
         "license_key_pepper": "paddle-queue-license-pepper-for-test",
         "license_encryption_key": Fernet.generate_key().decode(),
     })
@@ -71,7 +73,10 @@ def test_refunded_purchase_is_not_staged_or_marked_processed(db, settings):
             raise ValueError("refunded or disputed transaction")
 
     with pytest.raises(ValueError, match="refunded"):
-        process_queued_purchases(db, settings, RefundedVerifier())
+        process_queued_purchases(db, settings.model_copy(update={
+            "environment": "development",
+            "paddle_sandbox": True,
+        }), RefundedVerifier())
     db.refresh(event)
     assert event.status == "RECEIVED"
     assert db.scalars(select(License)).all() == []
