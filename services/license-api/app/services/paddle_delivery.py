@@ -4,12 +4,16 @@ No emails are sent by this module. Email sending requires an explicit delivery
 service and durable delivery state to protect against duplicate messages.
 """
 from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy.exc import IntegrityError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models.license import License
+from app.models.license_delivery import LicenseDelivery
 from app.security.hashing import email_hash, license_key_hash
 from app.services.license_crypto import LicenseKeyCipher
 from app.services.paddle_verification import PaddleVerificationClient
@@ -61,3 +65,50 @@ def prepare_paddle_license_delivery(
         device_limit=row.effective_device_limit,
         key_integrity_verified=True,
     )
+
+
+def register_paddle_delivery(
+    db: Session,
+    settings: Settings,
+    verifier: PaddleVerificationClient,
+    transaction_id: str,
+) -> tuple[LicenseDelivery, bool]:
+    """Record intent to deliver, without sending or exposing license keys.
+
+    Unique license_id prevents duplicate records. A delivery already marked
+    SENT is never reset to PREPARED. Caller can rerun safely.
+    """
+    preview = prepare_paddle_license_delivery(
+        db, settings, verifier, transaction_id
+    )
+    from uuid import UUID
+    license_id = UUID(preview.license_id)
+    existing = db.scalar(select(LicenseDelivery).where(
+        LicenseDelivery.license_id == license_id
+    ))
+    if existing is not None:
+        if existing.recipient_hash != email_hash(settings.email_hash_pepper, preview.recipient):
+            raise ValueError("saved delivery recipient does not match Paddle")
+        return existing, False
+    row = LicenseDelivery(
+        license_id=license_id,
+        recipient_hash=email_hash(settings.email_hash_pepper, preview.recipient),
+        status="PREPARED",
+        provider_message_id=None,
+        created_at=datetime.now(UTC),
+        sent_at=None,
+    )
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(LicenseDelivery).where(
+            LicenseDelivery.license_id == license_id
+        ))
+        if existing is None:
+            raise
+        if existing.recipient_hash != email_hash(settings.email_hash_pepper, preview.recipient):
+            raise ValueError("saved delivery recipient does not match Paddle")
+        return existing, False
+    return row, True
