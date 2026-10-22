@@ -1,7 +1,7 @@
 import pytest
 from cryptography.fernet import Fernet
 
-from app.services.paddle_delivery import prepare_paddle_license_delivery
+from app.services.paddle_delivery import prepare_paddle_license_delivery, register_paddle_delivery
 from app.services.paddle_issuance import create_pending_paddle_license
 
 
@@ -79,4 +79,48 @@ def test_production_preview_not_allowed(db, settings):
     with pytest.raises(ValueError, match="sandbox-only"):
         prepare_paddle_license_delivery(
             db, cfg, FakeVerifier(), "txn_delivery_test"
+        )
+
+
+def test_delivery_registration_is_idempotent(db, settings):
+    cfg, license_row, key = setup_license(db, settings)
+    first, created = register_paddle_delivery(
+        db, cfg, FakeVerifier(), "txn_delivery_test"
+    )
+    assert created
+    assert first.license_id == license_row.id
+    assert first.status == "PREPARED"
+    assert first.provider_message_id is None
+    assert first.sent_at is None
+    assert key not in repr(first)
+
+    again, created = register_paddle_delivery(
+        db, cfg, FakeVerifier(), "txn_delivery_test"
+    )
+    assert not created
+    assert again.id == first.id
+
+
+def test_prepared_delivery_never_resets_sent_status(db, settings):
+    cfg, _, _ = setup_license(db, settings)
+    first, _ = register_paddle_delivery(
+        db, cfg, FakeVerifier(), "txn_delivery_test"
+    )
+    first.status = "SENT"
+    first.provider_message_id = "resend_msg_test"
+    db.commit()
+
+    again, created = register_paddle_delivery(
+        db, cfg, FakeVerifier(), "txn_delivery_test"
+    )
+    assert not created
+    assert again.status == "SENT"
+    assert again.provider_message_id == "resend_msg_test"
+
+
+def test_refunded_purchase_cannot_register_delivery(db, settings):
+    cfg, _, _ = setup_license(db, settings)
+    with pytest.raises(ValueError, match="refund"):
+        register_paddle_delivery(
+            db, cfg, FakeVerifier(refund=True), "txn_delivery_test"
         )
