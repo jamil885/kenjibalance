@@ -1,0 +1,65 @@
+"""Process signed Paddle transaction events into prepared license deliveries.
+
+Explicitly invoked by an operator or a future scheduler; this module never
+sends email. Only verified Sandbox base purchases may advance.
+"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.models.webhook_event import WebhookEvent
+from app.services.licenses import utcnow
+from app.services.paddle_pipeline import prepare_verified_purchase
+from app.services.paddle_verification import PaddleVerificationClient
+
+
+def process_queued_purchase_deliveries(
+    db: Session,
+    settings: Settings,
+    verifier: PaddleVerificationClient,
+    *,
+    limit: int = 20,
+) -> int:
+    """Prepare RECEIVED events safely; failures remain queued for manual review.
+
+    Use a database row lock so concurrent PostgreSQL workers do not claim the
+    same event. License and delivery uniqueness also protect against retries.
+    """
+    if settings.environment != "development" or not settings.paddle_sandbox:
+        raise ValueError("Paddle queued delivery preparation is sandbox-only")
+    if not 1 <= limit <= 100:
+        raise ValueError("invalid event processing limit")
+    count = 0
+    for _ in range(limit):
+        event = db.scalar(
+            select(WebhookEvent)
+            .where(
+                WebhookEvent.provider == "paddle",
+                WebhookEvent.event_type == "transaction.completed",
+                WebhookEvent.transaction_id.is_not(None),
+                WebhookEvent.status == "RECEIVED",
+            )
+            .order_by(WebhookEvent.received_at.asc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if event is None:
+            break
+        # Ignore simulator events even if an unexpected ID was stored with a transaction.
+        if event.dedupe_key.startswith("ntfsimevt_"):
+            event.status = "IGNORED"
+            event.processed_at = utcnow()
+            db.commit()
+            continue
+        if not event.dedupe_key.startswith("evt_"):
+            raise ValueError("unexpected Paddle event ID; manual review required")
+        transaction_id = event.transaction_id
+        # This verifies the transaction and all adjustments with Paddle itself.
+        # Prior stages may already be committed when a later stage fails.
+        # The idempotent pipeline makes a subsequent authorized retry safe.
+        prepare_verified_purchase(db, settings, verifier, transaction_id)
+        event.status = "PROCESSED"
+        event.processed_at = utcnow()
+        db.commit()
+        count += 1
+    return count
