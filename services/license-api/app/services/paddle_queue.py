@@ -17,6 +17,8 @@ from app.services.paddle_verification import PaddleVerificationClient
 
 
 def process_queued_purchases(db: Session, settings: Settings, verifier: PaddleVerificationClient) -> int:
+    if settings.environment != "development" or not settings.paddle_sandbox:
+        raise ValueError("Paddle purchase queue processing is sandbox-only")
     events = list(db.scalars(
         select(WebhookEvent).where(
             WebhookEvent.provider == "paddle",
@@ -28,7 +30,8 @@ def process_queued_purchases(db: Session, settings: Settings, verifier: PaddleVe
     count = 0
     fulfillment = PaddleFulfillment(db, settings, verifier)
     for event in events:
-        # A Paddle API failure leaves the event RECEIVED for a safe retry.
+        # A Paddle API or refund check failure leaves the event RECEIVED for review/retry.
+        verifier.verify_no_refund(event.transaction_id)
         fulfillment.stage_purchase(event.transaction_id)
         event.status = "PROCESSED"
         event.processed_at = utcnow()
