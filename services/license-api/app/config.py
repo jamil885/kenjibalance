@@ -51,18 +51,24 @@ class Settings(BaseSettings):
     otp_resend_cooldown_seconds: int = Field(default=60, ge=10, le=3600)
     license_management_ttl_minutes: int = Field(default=15, ge=5, le=60)
 
-    email_delivery: Literal["console", "disabled", "resend"] = "console"
+    email_delivery: Literal["console", "disabled", "resend", "nitrosend"] = "console"
+    nitrosend_api_key: str | None = None
+    nitrosend_from: str | None = None
     resend_api_key: str | None = None
     email_from: str | None = None
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
-        if self.environment == "production" and self.email_delivery != "resend":
-            raise ValueError("production requires EMAIL_DELIVERY=resend")
+        if self.environment == "production" and self.email_delivery not in {"resend", "nitrosend"}:
+            raise ValueError("production requires a transactional email provider")
         if self.email_delivery == "resend" and (
             not self.resend_api_key or not self.email_from
         ):
             raise ValueError("Resend delivery requires RESEND_API_KEY and EMAIL_FROM")
+        if self.email_delivery == "nitrosend" and (
+            not self.nitrosend_api_key or not self.nitrosend_from
+        ):
+            raise ValueError("Nitrosend delivery requires NITROSEND_API_KEY and NITROSEND_FROM")
         if self.environment == "production":
             required = {
                 "LICENSE_KEY_PEPPER": self.license_key_pepper,
