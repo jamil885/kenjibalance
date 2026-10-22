@@ -12,6 +12,9 @@ class FakeVerifier:
     def __init__(self):
         self.calls = []
 
+    def verify_no_refund(self, transaction_id):
+        self.refund_checked = getattr(self, "refund_checked", []) + [transaction_id]
+
     def verify_main_purchase(self, transaction_id):
         self.calls.append(transaction_id)
         return transaction_id, "buyer@example.com"
@@ -36,6 +39,7 @@ def test_only_real_queued_transaction_can_stage_a_pending_license(db, settings):
     assert process_queued_purchases(db, cfg, verifier) == 1
     assert process_queued_purchases(db, cfg, verifier) == 0
     assert verifier.calls == ["txn_real123"]
+    assert verifier.refund_checked == ["txn_real123"]
     pending = db.scalars(select(License)).all()
     assert len(pending) == 1
     assert pending[0].status == "PENDING"
@@ -43,3 +47,31 @@ def test_only_real_queued_transaction_can_stage_a_pending_license(db, settings):
         WebhookEvent.dedupe_key == "ntfsimevt_123",
     ))
     assert simulation.status == "RECEIVED"
+
+
+def test_processor_rejects_non_sandbox_environment(db, settings):
+    cfg = settings.model_copy(update={"environment": "production", "paddle_sandbox": False})
+    import pytest
+    with pytest.raises(ValueError, match="sandbox-only"):
+        process_queued_purchases(db, cfg, FakeVerifier())
+
+
+def test_refunded_purchase_is_not_staged_or_marked_processed(db, settings):
+    import pytest
+    event = WebhookEvent(
+        provider="paddle", dedupe_key="evt_refunded",
+        event_type="transaction.completed", status="RECEIVED",
+        transaction_id="txn_refunded", received_at=datetime.now(UTC),
+    )
+    db.add(event)
+    db.commit()
+
+    class RefundedVerifier(FakeVerifier):
+        def verify_no_refund(self, transaction_id):
+            raise ValueError("refunded or disputed transaction")
+
+    with pytest.raises(ValueError, match="refunded"):
+        process_queued_purchases(db, settings, RefundedVerifier())
+    db.refresh(event)
+    assert event.status == "RECEIVED"
+    assert db.scalars(select(License)).all() == []
