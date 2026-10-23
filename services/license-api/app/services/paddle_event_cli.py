@@ -22,6 +22,18 @@ def check_sandbox_settings(settings) -> None:
     url = make_url(settings.database_url)
     if url.database != "kenjibalance_paddle_test" or not url.drivername.startswith("postgresql"):
         raise ValueError("This operator command requires the isolated kenjibalance_paddle_test PostgreSQL database")
+    host = (url.host or "").lower()
+    # Local development remains supported. Cloud execution must be explicitly
+    # opted into and must target the separate Neon Sandbox database.
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return
+    if not (
+        settings.paddle_cloud_worker_enabled
+        and host.endswith(".neon.tech")
+        and settings.paddle_api_key
+        and settings.paddle_api_key.startswith("pdl_sdbx_apikey_")
+    ):
+        raise ValueError("Cloud Paddle worker requires explicit opt-in, Neon host and Sandbox API key")
 
 
 def main() -> None:
