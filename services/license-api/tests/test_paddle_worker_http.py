@@ -1,5 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app import models  # noqa: F401
+from app.db.base import Base
 
 from app.config import get_settings
 from app.db.session import get_db
@@ -7,7 +13,7 @@ from app.main import app
 
 
 @pytest.fixture
-def client(db, settings):
+def client(settings):
     cfg = settings.model_copy(update={
         "environment": "development",
         "paddle_sandbox": True,
@@ -17,13 +23,23 @@ def client(db, settings):
         "paddle_worker_http_secret": "test-scheduler-token-strong-00000000000",
     })
     app.dependency_overrides[get_settings] = lambda: cfg
+    # TestClient serves synchronous endpoints in worker threads. Share a single
+    # in-memory SQLite connection across threads and disable thread affinity.
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
     def override_db():
-        yield db
+        with Session(engine, expire_on_commit=False) as db:
+            yield db
     app.dependency_overrides[get_db] = override_db
     try:
         yield TestClient(app), cfg
     finally:
         app.dependency_overrides.clear()
+        engine.dispose()
 
 
 def test_preview_requires_correct_token(client):
