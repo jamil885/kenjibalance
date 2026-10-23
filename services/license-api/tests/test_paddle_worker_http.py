@@ -72,3 +72,65 @@ def test_preview_rejects_unsafe_environment(client, override):
 def test_preview_is_not_a_get_endpoint(client):
     http, _ = client
     assert http.get("/v1/internal/paddle-worker/preview").status_code == 405
+
+
+def test_execute_disabled_by_default(client):
+    http, cfg = client
+    path = "/v1/internal/paddle-worker/execute"
+    assert http.post(path).status_code == 401
+    assert http.post(path, headers={"X-Worker-Token": "wrong"}).status_code == 401
+    response = http.post(path, headers={"X-Worker-Token": cfg.paddle_worker_http_secret})
+    assert response.status_code == 503
+
+
+def test_execute_uses_exclusive_lock_and_never_sends_email(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_execute_enabled": True,
+    })
+
+    @contextmanager
+    def fake_lock():
+        yield True
+
+    calls = []
+    def fake_run(db, settings, verifier=None, *, execute=False, send_emails=False):
+        calls.append((execute, send_emails))
+        return {"queued": 1, "ready": 1, "processed": 1, "sent": 0}
+
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", fake_lock)
+    monkeypatch.setattr(paddle_worker, "run_once", fake_run)
+    response = http.post("/v1/internal/paddle-worker/execute", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret
+    })
+    assert response.status_code == 200
+    assert response.json()["status"] == "processed"
+    assert calls == [(True, False)]
+
+
+def test_execute_busy_does_not_process(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_execute_enabled": True,
+    })
+
+    @contextmanager
+    def busy_lock():
+        yield False
+
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", busy_lock)
+    monkeypatch.setattr(
+        paddle_worker, "run_once",
+        lambda *args, **kwargs: pytest.fail("Busy execution processed a purchase"),
+    )
+    response = http.post("/v1/internal/paddle-worker/execute", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret
+    })
+    assert response.status_code == 200
+    assert response.json()["status"] == "busy"
