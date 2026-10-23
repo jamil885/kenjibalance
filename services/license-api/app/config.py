@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     paddle_webhook_secret: str | None = None
     paddle_sandbox: bool = True
     paddle_cloud_worker_enabled: bool = False  # Explicit opt-in for isolated Neon Sandbox worker
+    paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
     paddle_main_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
     paddle_extra_device_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
 
