@@ -1,8 +1,4 @@
-"""Authenticated, read-only Paddle Sandbox worker inspection endpoint.
-
-Never processes purchases or sends email. Scheduled fulfillment needs a
-separate reviewed implementation and explicit activation.
-"""
+"""Authenticated Sandbox worker endpoints; execution and delivery require separate opt-ins."""
 import hmac
 from typing import Annotated
 
@@ -12,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db.session import get_db
 from app.services.paddle_auto_worker import run_once
+from app.services.paddle_dispatch import dispatch_prepared_deliveries, prepared_transaction_ids
+from app.services.nitrosend_license import NitrosendLicenseClient
 from app.services.paddle_event_cli import check_sandbox_settings
 from app.services.paddle_verification import PaddleVerificationClient
 from app.services.paddle_worker_lock import exclusive_paddle_worker
@@ -64,3 +62,37 @@ def execute_paddle_worker(
             db, settings, verifier, execute=True, send_emails=False,
         )
     return {"status": "processed", **result}
+
+
+@router.post("/deliver")
+def deliver_paddle_licenses(
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_worker_token: Annotated[str | None, Header(alias="X-Worker-Token")] = None,
+) -> dict[str, int | str]:
+    """Only send already-prepared, signed-event-verified Sandbox purchases.
+
+    A separate disabled-by-default flag gates actual Nitrosend mail.
+    Never prepares new purchases here: /execute must run first.
+    """
+    configured = settings.paddle_worker_http_secret
+    if not configured or not x_worker_token or not hmac.compare_digest(x_worker_token, configured):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    if not settings.paddle_worker_http_delivery_enabled:
+        raise HTTPException(status_code=503, detail="Paddle email delivery disabled")
+    try:
+        check_sandbox_settings(settings)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Sandbox worker unavailable") from None
+    if settings.email_delivery != "nitrosend" or not settings.nitrosend_api_key or not settings.nitrosend_from:
+        raise HTTPException(status_code=503, detail="Nitrosend unavailable")
+    with exclusive_paddle_worker() as acquired:
+        if not acquired:
+            return {"status": "busy", "ready": 0, "sent": 0}
+        ready = len(prepared_transaction_ids(db, settings))
+        if ready == 0:
+            return {"status": "delivered", "ready": 0, "sent": 0}
+        verifier = PaddleVerificationClient(settings)
+        sender = NitrosendLicenseClient(settings.nitrosend_api_key)
+        sent = dispatch_prepared_deliveries(db, settings, verifier, sender)
+    return {"status": "delivered", "ready": ready, "sent": sent}
