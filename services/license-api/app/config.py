@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     paddle_cloud_worker_enabled: bool = False  # Explicit opt-in for isolated Neon Sandbox worker
     paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
     paddle_worker_http_execute_enabled: bool = False  # Must be explicitly enabled; never enables email delivery
+    paddle_worker_http_delivery_enabled: bool = False  # Separate opt-in required for Nitrosend mail
     paddle_main_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
     paddle_extra_device_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
 
