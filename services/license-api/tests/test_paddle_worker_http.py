@@ -134,3 +134,87 @@ def test_execute_busy_does_not_process(client, monkeypatch):
     })
     assert response.status_code == 200
     assert response.json()["status"] == "busy"
+
+
+def test_deliver_rejects_unauthorized_and_disabled(client):
+    http, cfg = client
+    path = "/v1/internal/paddle-worker/deliver"
+    assert http.post(path).status_code == 401
+    assert http.post(path, headers={"X-Worker-Token": "wrong"}).status_code == 401
+    assert http.post(path, headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret
+    }).status_code == 503
+
+
+def test_deliver_refuses_unsafe_or_missing_mail_config(client):
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_delivery_enabled": True,
+        "email_delivery": "disabled",
+    })
+    response = http.post("/v1/internal/paddle-worker/deliver", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret
+    })
+    assert response.status_code == 503
+
+
+def test_deliver_empty_queue_does_not_construct_sender(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_delivery_enabled": True,
+        "email_delivery": "nitrosend",
+        "nitrosend_api_key": "nitrosend_test_key",
+        "nitrosend_from": "hello@example.com",
+    })
+
+    @contextmanager
+    def fake_lock():
+        yield True
+
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", fake_lock)
+    monkeypatch.setattr(paddle_worker, "prepared_transaction_ids", lambda *a, **k: [])
+    monkeypatch.setattr(
+        paddle_worker, "NitrosendLicenseClient",
+        lambda *a, **k: pytest.fail("Sender should not be constructed without deliveries"),
+    )
+    response = http.post("/v1/internal/paddle-worker/deliver", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret
+    })
+    assert response.status_code == 200
+    assert response.json() == {"status": "delivered", "ready": 0, "sent": 0}
+
+
+def test_deliver_dispatches_only_eligible_prepared_licenses(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_delivery_enabled": True,
+        "email_delivery": "nitrosend",
+        "nitrosend_api_key": "nitrosend_test_key",
+        "nitrosend_from": "hello@example.com",
+    })
+
+    @contextmanager
+    def fake_lock():
+        yield True
+
+    calls = []
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", fake_lock)
+    monkeypatch.setattr(paddle_worker, "prepared_transaction_ids", lambda *a, **k: ["txn_test"])
+    monkeypatch.setattr(paddle_worker, "PaddleVerificationClient", lambda *a: "verifier")
+    monkeypatch.setattr(paddle_worker, "NitrosendLicenseClient", lambda *a: "sender")
+    def dispatch(db, settings, verifier, sender):
+        calls.append((verifier, sender))
+        return 1
+    monkeypatch.setattr(paddle_worker, "dispatch_prepared_deliveries", dispatch)
+    response = http.post("/v1/internal/paddle-worker/deliver", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret
+    })
+    assert response.status_code == 200
+    assert response.json() == {"status": "delivered", "ready": 1, "sent": 1}
+    assert calls == [("verifier", "sender")]
