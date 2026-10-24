@@ -41,7 +41,7 @@ def test_worker_lock_acquires_and_releases_on_same_connection(monkeypatch):
     connection.scalar.side_effect = [True, True]
     connection.execution_options.return_value = connection
     engine = MagicMock()
-    engine.connect.return_value.__enter__.return_value = connection
+    engine.connect.return_value.execution_options.return_value.__enter__.return_value = connection
     created = []
 
     def fake_engine(url, **kwargs):
@@ -64,7 +64,7 @@ def test_worker_lock_busy_never_unlocks(monkeypatch):
     connection.scalar.return_value = False
     connection.execution_options.return_value = connection
     engine = MagicMock()
-    engine.connect.return_value.__enter__.return_value = connection
+    engine.connect.return_value.execution_options.return_value.__enter__.return_value = connection
     monkeypatch.setattr(lock, "create_engine", lambda *args, **kwargs: engine)
 
     with lock.exclusive_paddle_worker() as acquired:
