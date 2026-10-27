@@ -28,6 +28,7 @@ from app.security.signing import TokenSigner
 from app.services.email import build_email_sender
 from app.services.license_management import LicenseManagementService
 from app.services.licenses import LicenseConfigurationError, LicenseError, LicenseService
+from app.services.paddle_checkout import PaddleCheckoutClient, PaddleCheckoutError
 
 
 router = APIRouter(prefix="/v1/licenses", tags=["licenses"])
@@ -109,6 +110,11 @@ def purchase_checkout(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> PurchaseCheckoutResponse:
+    if settings.licensing_provider == "paddle":
+        try:
+            return PurchaseCheckoutResponse(checkout_url=PaddleCheckoutClient(settings).base_checkout())
+        except PaddleCheckoutError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
     try:
         url = _service(db, settings).client.create_base_checkout(
             email=str(payload.email) if payload.email else None
@@ -126,6 +132,14 @@ def extra_device_checkout(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ExtraDeviceCheckoutResponse:
+    if settings.licensing_provider == "paddle":
+        try:
+            url = PaddleCheckoutClient(settings).extra_device_checkout(
+                db, email=str(payload.email), license_key=payload.license_key,
+            )
+            return ExtraDeviceCheckoutResponse(checkout_url=url)
+        except PaddleCheckoutError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
     try:
         url = _service(db, settings).extra_device_checkout(
             email=str(payload.email),
