@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.services.paddle_auto_worker import run_once
 from app.services.paddle_dispatch import dispatch_prepared_deliveries, prepared_transaction_ids
 from app.services.nitrosend_license import NitrosendLicenseClient
-from app.services.paddle_event_cli import check_sandbox_settings
+from app.services.paddle_environment import check_worker_settings
 from app.services.paddle_verification import PaddleVerificationClient
 from app.services.paddle_worker_lock import exclusive_paddle_worker
 
@@ -29,9 +29,9 @@ def preview_paddle_worker(
     if not configured or not x_worker_token or not hmac.compare_digest(x_worker_token, configured):
         raise HTTPException(status_code=401, detail="unauthorized")
     try:
-        check_sandbox_settings(settings)
+        check_worker_settings(settings)
     except ValueError:
-        raise HTTPException(status_code=503, detail="Sandbox worker unavailable") from None
+        raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
     result = run_once(db, settings, execute=False, send_emails=False)
     return {"status": "preview", **result}
 
@@ -49,9 +49,9 @@ def execute_paddle_worker(
     if not settings.paddle_worker_http_execute_enabled:
         raise HTTPException(status_code=503, detail="Paddle processing endpoint disabled")
     try:
-        check_sandbox_settings(settings)
+        check_worker_settings(settings)
     except ValueError:
-        raise HTTPException(status_code=503, detail="Sandbox worker unavailable") from None
+        raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
     # This lock is on a separate, retained PostgreSQL connection; internal
     # fulfillment commits therefore cannot release it prematurely.
     with exclusive_paddle_worker() as acquired:
@@ -81,9 +81,9 @@ def deliver_paddle_licenses(
     if not settings.paddle_worker_http_delivery_enabled:
         raise HTTPException(status_code=503, detail="Paddle email delivery disabled")
     try:
-        check_sandbox_settings(settings)
+        check_worker_settings(settings)
     except ValueError:
-        raise HTTPException(status_code=503, detail="Sandbox worker unavailable") from None
+        raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
     if settings.email_delivery != "nitrosend" or not settings.nitrosend_api_key or not settings.nitrosend_from:
         raise HTTPException(status_code=503, detail="Nitrosend unavailable")
     with exclusive_paddle_worker() as acquired:
