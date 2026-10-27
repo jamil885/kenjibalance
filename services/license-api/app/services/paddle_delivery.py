@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.models.license import License
 from app.models.license_delivery import LicenseDelivery
 from app.security.hashing import email_hash, license_key_hash
@@ -35,8 +36,7 @@ def prepare_paddle_license_delivery(
     transaction_id: str,
 ) -> LicenseDeliveryPreview:
     """Validate the recipient and encrypted key, without returning plaintext."""
-    if settings.environment != "development" or not settings.paddle_sandbox:
-        raise ValueError("Paddle delivery preview is sandbox-only")
+    require_paddle_purchase_environment(settings)
     if not settings.license_key_pepper or not settings.license_encryption_key:
         raise ValueError("license secrets are not configured")
     verified_id, email = verifier.verify_main_purchase(transaction_id)
