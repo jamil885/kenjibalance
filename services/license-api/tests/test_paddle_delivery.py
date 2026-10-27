@@ -76,7 +76,7 @@ def test_pending_license_blocks_delivery(db, settings):
 def test_production_preview_not_allowed(db, settings):
     cfg, row, _ = setup_license(db, settings)
     cfg = cfg.model_copy(update={"environment": "production"})
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         prepare_paddle_license_delivery(
             db, cfg, FakeVerifier(), "txn_delivery_test"
         )
