@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     paddle_webhook_secret: str | None = None
     paddle_sandbox: bool = True
     paddle_cloud_worker_enabled: bool = False  # Explicit opt-in for isolated Neon Sandbox worker
+    paddle_live_processing_enabled: bool = False  # Separate opt-in; Live worker endpoints remain disabled
     paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
     paddle_worker_http_execute_enabled: bool = False  # Must be explicitly enabled; never enables email delivery
     paddle_worker_http_delivery_enabled: bool = False  # Separate opt-in required for Nitrosend mail
