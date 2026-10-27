@@ -11,6 +11,7 @@ from app.services.paddle_environment import require_paddle_purchase_environment
 from app.models.webhook_event import WebhookEvent
 from app.services.licenses import utcnow
 from app.services.paddle_pipeline import prepare_verified_purchase
+from app.services.paddle_extra_device import apply_verified_extra_device
 from app.services.paddle_verification import PaddleVerificationClient
 
 
@@ -57,7 +58,15 @@ def process_queued_purchase_deliveries(
         # This verifies the transaction and all adjustments with Paddle itself.
         # Prior stages may already be committed when a later stage fails.
         # The idempotent pipeline makes a subsequent authorized retry safe.
-        prepare_verified_purchase(db, settings, verifier, transaction_id)
+        purchase_kind = verifier.purchase_kind(transaction_id)
+        if purchase_kind == "main":
+            prepare_verified_purchase(db, settings, verifier, transaction_id)
+        elif purchase_kind == "extra_device":
+            # A price alone never grants slots: fulfillment re-verifies the
+            # entire Paddle transaction, buyer, license and refund status.
+            apply_verified_extra_device(db, settings, verifier, transaction_id)
+        else:
+            raise ValueError("unrecognized Paddle purchase kind")
         event.status = "PROCESSED"
         event.processed_at = utcnow()
         db.commit()
