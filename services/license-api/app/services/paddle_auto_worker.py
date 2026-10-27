@@ -15,6 +15,7 @@ from app.models.webhook_event import WebhookEvent
 from app.services.nitrosend_license import NitrosendLicenseClient
 from app.services.paddle_dispatch import dispatch_prepared_deliveries, prepared_transaction_ids
 from app.services.paddle_event_cli import check_sandbox_settings
+from app.services.paddle_environment import check_worker_settings
 from app.services.paddle_event_delivery import process_queued_purchase_deliveries
 from app.services.paddle_verification import PaddleVerificationClient
 
@@ -25,7 +26,7 @@ def run_once(db, settings, verifier=None, sender=None, *, execute=False, send_em
     Requires explicit execute for DB writes and explicit send_emails for mail.
     Both modes are limited to a separate Sandbox development database.
     """
-    check_sandbox_settings(settings)
+    check_worker_settings(settings)
     if send_emails and not execute:
         raise ValueError("--send-emails requires --execute")
     if send_emails and settings.email_delivery != "nitrosend":
