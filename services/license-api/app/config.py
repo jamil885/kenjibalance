@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     license_key_pepper: str | None = None
     license_encryption_key: str | None = None
 
+    licensing_provider: Literal["lemonsqueezy", "paddle"] = "lemonsqueezy"
     paddle_api_key: str | None = None
     paddle_webhook_secret: str | None = None
     paddle_sandbox: bool = True
@@ -35,7 +36,9 @@ class Settings(BaseSettings):
     paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
     paddle_worker_http_execute_enabled: bool = False  # Must be explicitly enabled; never enables email delivery
     paddle_worker_http_delivery_enabled: bool = False  # Separate opt-in required for Nitrosend mail
+    paddle_main_product_id: str = "pro_01m5dze00fnh7drcyt8dpcp7gy"
     paddle_main_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
+    paddle_extra_device_product_id: str | None = None
     paddle_extra_device_price_id: str = "pri_01m5dzkt763zextq3e4skat7ca"
 
     lemonsqueezy_api_key: str | None = None
@@ -73,7 +76,24 @@ class Settings(BaseSettings):
             not self.nitrosend_api_key or not self.nitrosend_from
         ):
             raise ValueError("Nitrosend delivery requires NITROSEND_API_KEY and NITROSEND_FROM")
-        if self.environment == "production":
+        if self.environment == "production" and self.licensing_provider == "paddle":
+            if self.paddle_sandbox:
+                raise ValueError("Paddle production requires PADDLE_SANDBOX=false")
+            if not self.paddle_api_key or not self.paddle_api_key.startswith("pdl_live_apikey_"):
+                raise ValueError("Paddle production requires a Live API key")
+            required_paddle = {
+                "PADDLE_WEBHOOK_SECRET": self.paddle_webhook_secret,
+                "PADDLE_MAIN_PRODUCT_ID": self.paddle_main_product_id,
+                "PADDLE_MAIN_PRICE_ID": self.paddle_main_price_id,
+                "PADDLE_EXTRA_DEVICE_PRODUCT_ID": self.paddle_extra_device_product_id,
+                "PADDLE_EXTRA_DEVICE_PRICE_ID": self.paddle_extra_device_price_id,
+                "LICENSE_KEY_PEPPER": self.license_key_pepper,
+                "LICENSE_ENCRYPTION_KEY": self.license_encryption_key,
+            }
+            missing_paddle = [name for name, value in required_paddle.items() if not value]
+            if missing_paddle:
+                raise ValueError(f"missing Paddle production settings: {', '.join(missing_paddle)}")
+        if self.environment == "production" and self.licensing_provider == "lemonsqueezy":
             required = {
                 "LICENSE_KEY_PEPPER": self.license_key_pepper,
                 "LICENSE_ENCRYPTION_KEY": self.license_encryption_key,
