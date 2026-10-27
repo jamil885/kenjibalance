@@ -88,3 +88,42 @@ def test_adjustment_api_failure_blocks_activation(settings):
     ))
     with pytest.raises(PaddleVerificationError):
         PaddleVerificationClient(cfg, client).verify_no_refund("txn_test123")
+
+
+def test_live_catalog_product_and_price_are_verified(settings):
+    """A Live transaction must match both the Live price and Live product."""
+    live_product = "pro_01m5x9bva085jsj7camy5yqtdw"
+    live_price = "pri_01m5x9ebshg481jxas9tt2jyzx"
+    cfg = settings.model_copy(update={
+        "paddle_sandbox": False,
+        "paddle_main_product_id": live_product,
+        "paddle_main_price_id": live_price,
+        "paddle_api_key": "pdl_live_apikey_test_placeholder",
+    })
+    client = PaddleVerificationClient(cfg, fake_client(
+        product_id=live_product, price_id=live_price
+    ))
+    assert client.verify_main_purchase("txn_test123") == (
+        "txn_test123", "buyer@example.com"
+    )
+
+
+@pytest.mark.parametrize("overrides", [
+    {"product_id": "pro_01m5dze00fnh7drcyt8dpcp7gy"},
+    {"price_id": "pri_01m5dzg75gr2trh2nytgahrf93"},
+    {"amount": "5000"},
+])
+def test_live_rejects_sandbox_or_wrong_catalog(settings, overrides):
+    live_product = "pro_01m5x9bva085jsj7camy5yqtdw"
+    live_price = "pri_01m5x9ebshg481jxas9tt2jyzx"
+    cfg = settings.model_copy(update={
+        "paddle_sandbox": False,
+        "paddle_main_product_id": live_product,
+        "paddle_main_price_id": live_price,
+        "paddle_api_key": "pdl_live_apikey_test_placeholder",
+    })
+    item = {"product_id": live_product, "price_id": live_price, **overrides}
+    with pytest.raises(PaddleVerificationError):
+        PaddleVerificationClient(cfg, fake_client(**item)).verify_main_purchase(
+            "txn_test123"
+        )
