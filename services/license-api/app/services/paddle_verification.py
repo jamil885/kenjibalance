@@ -108,3 +108,46 @@ class PaddleVerificationClient:
         if customer.get("id") != customer_id or not isinstance(email, str) or "@" not in email:
             raise PaddleVerificationError("invalid customer email")
         return transaction_id, email
+
+    def verify_extra_device_purchase(self, transaction_id: str) -> tuple[str, str, str]:
+        """Verify payment and identify the existing license; do not modify entitlements."""
+        from uuid import UUID
+
+        if not transaction_id.startswith("txn_") or len(transaction_id) > 128:
+            raise PaddleVerificationError("invalid transaction ID")
+        txn = self._get(f"/transactions/{transaction_id}")
+        if txn.get("id") != transaction_id or txn.get("status") != "completed":
+            raise PaddleVerificationError("payment is not completed")
+        if txn.get("subscription_id") is not None:
+            raise PaddleVerificationError("subscription is not supported")
+        items = txn.get("items")
+        if not isinstance(items, list) or len(items) != 1:
+            raise PaddleVerificationError("expected one extra-device item")
+        item = items[0]
+        if not isinstance(item, dict) or type(item.get("quantity")) is not int or item["quantity"] != 1:
+            raise PaddleVerificationError("invalid quantity")
+        price = item.get("price")
+        if not isinstance(price, dict) or (
+            price.get("id") != self.settings.paddle_extra_device_price_id
+            or price.get("product_id") != self.settings.paddle_extra_device_product_id
+            or price.get("billing_cycle") is not None
+        ):
+            raise PaddleVerificationError("incorrect extra-device catalog item")
+        unit = price.get("unit_price")
+        if not isinstance(unit, dict) or unit.get("amount") != "5000" or unit.get("currency_code") != "USD":
+            raise PaddleVerificationError("incorrect extra-device amount")
+        custom = txn.get("custom_data")
+        if not isinstance(custom, dict) or custom.get("purpose") != "extra_device":
+            raise PaddleVerificationError("missing extra-device purpose")
+        try:
+            target_id = str(UUID(str(custom["license_id"])))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise PaddleVerificationError("invalid target license ID") from exc
+        customer_id = txn.get("customer_id")
+        if not isinstance(customer_id, str) or not customer_id.startswith("ctm_"):
+            raise PaddleVerificationError("invalid customer ID")
+        customer = self._get(f"/customers/{customer_id}")
+        email = customer.get("email")
+        if customer.get("id") != customer_id or not isinstance(email, str) or "@" not in email:
+            raise PaddleVerificationError("invalid customer email")
+        return transaction_id, email, target_id
