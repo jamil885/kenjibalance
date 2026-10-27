@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.models.license import License
 from app.security.hashing import email_hash
 from app.services.paddle_verification import PaddleVerificationClient
@@ -20,8 +21,7 @@ def activate_verified_paddle_license(
     verifier: PaddleVerificationClient,
     transaction_id: str,
 ) -> tuple[License, bool]:
-    if settings.environment != "development" or not settings.paddle_sandbox:
-        raise ValueError("manual Paddle activation is sandbox-only")
+    require_paddle_purchase_environment(settings)
     verified_id, email = verifier.verify_main_purchase(transaction_id)
     if verified_id != transaction_id:
         raise ValueError("Paddle verified ID mismatch")
