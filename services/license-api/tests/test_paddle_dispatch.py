@@ -83,9 +83,9 @@ def test_failed_email_is_not_retried(db, settings):
 
 
 def test_no_dispatch_from_other_environment(db, settings):
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         prepared_transaction_ids(db, settings)
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         dispatch_prepared_deliveries(
             db,
             settings.model_copy(update={"email_delivery": "nitrosend"}),
