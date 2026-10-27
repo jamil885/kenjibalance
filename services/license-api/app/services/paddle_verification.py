@@ -151,3 +151,31 @@ class PaddleVerificationClient:
         if customer.get("id") != customer_id or not isinstance(email, str) or "@" not in email:
             raise PaddleVerificationError("invalid customer email")
         return transaction_id, email, target_id
+
+    def purchase_kind(self, transaction_id: str) -> str:
+        """Classify from Paddle's API, never from untrusted webhook custom data.
+
+        Actual fulfillment repeats all product, amount, buyer and refund checks.
+        """
+        if not transaction_id.startswith("txn_") or len(transaction_id) > 128:
+            raise PaddleVerificationError("invalid transaction identifier")
+        txn = self._get(f"/transactions/{transaction_id}")
+        if txn.get("id") != transaction_id or txn.get("status") != "completed":
+            raise PaddleVerificationError("transaction is not completed")
+        if txn.get("subscription_id") is not None:
+            raise PaddleVerificationError("subscriptions are not supported")
+        items = txn.get("items")
+        if not isinstance(items, list) or len(items) != 1:
+            raise PaddleVerificationError("expected exactly one purchase item")
+        item = items[0]
+        if not isinstance(item, dict) or type(item.get("quantity")) is not int or item["quantity"] != 1:
+            raise PaddleVerificationError("invalid purchase quantity")
+        price = item.get("price")
+        if not isinstance(price, dict):
+            raise PaddleVerificationError("missing price")
+        price_id = price.get("id")
+        if price_id == self.settings.paddle_main_price_id:
+            return "main"
+        if price_id == self.settings.paddle_extra_device_price_id:
+            return "extra_device"
+        raise PaddleVerificationError("purchase price is not recognized")
