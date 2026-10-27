@@ -82,5 +82,5 @@ def test_simulated_event_cannot_issue_license(db, settings):
 
 
 def test_live_environment_refused(db, settings):
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         process_queued_purchase_deliveries(db, settings, FakeVerifier())
