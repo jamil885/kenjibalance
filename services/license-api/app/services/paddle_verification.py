@@ -92,7 +92,7 @@ class PaddleVerificationClient:
         if price.get("billing_cycle") is not None:
             raise PaddleVerificationError("recurring prices are not supported")
         # Verify the product itself, not only its price ID.
-        if price.get("product_id") != "pro_01m5dze00fnh7drcyt8dpcp7gy":
+        if price.get("product_id") != self.settings.paddle_main_product_id:
             raise PaddleVerificationError("incorrect KenjiBalance product")
         unit_price = price.get("unit_price")
         if not isinstance(unit_price, dict) or (
