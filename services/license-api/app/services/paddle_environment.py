@@ -1,0 +1,47 @@
+"""Fail-closed environment gate for Paddle purchase preparation.
+
+Only the established Sandbox path is enabled by default. Paddle Live needs
+a dedicated opt-in and an isolated production Neon database. This function
+does not enable HTTP workers, license delivery or public checkout.
+"""
+from sqlalchemy.engine import make_url
+
+from app.config import Settings
+
+
+def require_paddle_purchase_environment(settings: Settings) -> None:
+    if settings.environment == "development" and settings.paddle_sandbox:
+        return
+
+    if not (
+        settings.environment == "production"
+        and settings.licensing_provider == "paddle"
+        and not settings.paddle_sandbox
+        and settings.paddle_live_processing_enabled
+    ):
+        raise ValueError("Paddle purchase processing is not enabled for this environment")
+
+    url = make_url(settings.database_url)
+    host = (url.host or "").lower()
+    if (
+        not url.drivername.startswith("postgresql")
+        or url.database != "kenjibalance_paddle_prod"
+        or not host.endswith(".neon.tech")
+    ):
+        raise ValueError("Paddle Live requires its dedicated Neon production database")
+
+    if not settings.paddle_api_key or not settings.paddle_api_key.startswith("pdl_live_apikey_"):
+        raise ValueError("Paddle Live API credentials required")
+    if not settings.paddle_webhook_secret:
+        raise ValueError("Paddle Live webhook secret required")
+
+    required_catalog = {
+        "main product": settings.paddle_main_product_id,
+        "main price": settings.paddle_main_price_id,
+        "extra product": settings.paddle_extra_device_product_id,
+        "extra price": settings.paddle_extra_device_price_id,
+    }
+    if not all(required_catalog.values()):
+        raise ValueError("Paddle Live catalog IDs required")
+    if not settings.license_encryption_key or not settings.license_key_pepper:
+        raise ValueError("Paddle Live license encryption settings required")
