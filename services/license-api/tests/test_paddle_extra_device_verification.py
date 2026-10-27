@@ -70,3 +70,25 @@ def test_valid_extra_device_purchase(settings):
 def test_rejects_invalid_addon_purchases(settings, changes):
     with pytest.raises(PaddleVerificationError):
         verifier(settings, changes).verify_extra_device_purchase("txn_addon_test")
+
+
+@pytest.mark.parametrize("price_id,expected", [
+    ("pri_01m5x9ebshg481jxas9tt2jyzx", "main"),
+    ("pri_01m5x9mc4vxgwftjqs7k7cht9b", "extra_device"),
+])
+def test_classifies_verified_paddle_prices(settings, price_id, expected):
+    cfg = settings.model_copy(update={
+        "paddle_api_key": "placeholder",
+        "paddle_main_price_id": "pri_01m5x9ebshg481jxas9tt2jyzx",
+        "paddle_extra_device_price_id": "pri_01m5x9mc4vxgwftjqs7k7cht9b",
+    })
+    client = fake_paddle({"item_price": {"id": price_id}})
+    assert PaddleVerificationClient(cfg, client).purchase_kind("txn_addon_test") == expected
+
+
+def test_unknown_price_cannot_be_classified(settings):
+    cfg = settings.model_copy(update={"paddle_api_key": "placeholder"})
+    with pytest.raises(PaddleVerificationError, match="not recognized"):
+        PaddleVerificationClient(
+            cfg, fake_paddle({"item_price": {"id": "pri_unknown"}})
+        ).purchase_kind("txn_addon_test")
