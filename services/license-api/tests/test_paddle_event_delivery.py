@@ -15,6 +15,9 @@ class FakeVerifier:
         self.refunded = refunded
         self.verified = []
 
+    def purchase_kind(self, transaction_id):
+        return "main"
+
     def verify_main_purchase(self, transaction_id):
         self.verified.append(transaction_id)
         return transaction_id, "buyer@example.com"
