@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.models.webhook_event import WebhookEvent
 from app.services.licenses import utcnow
 from app.services.paddle_pipeline import prepare_verified_purchase
@@ -25,8 +26,7 @@ def process_queued_purchase_deliveries(
     Use a database row lock so concurrent PostgreSQL workers do not claim the
     same event. License and delivery uniqueness also protect against retries.
     """
-    if settings.environment != "development" or not settings.paddle_sandbox:
-        raise ValueError("Paddle queued delivery preparation is sandbox-only")
+    require_paddle_purchase_environment(settings)
     if not 1 <= limit <= 100:
         raise ValueError("invalid event processing limit")
     count = 0
