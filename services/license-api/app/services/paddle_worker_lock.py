@@ -16,13 +16,14 @@ from app.config import get_settings
 WORKER_LOCK_ID = 4926332107791064
 
 
-def direct_lock_url(database_url: str):
+def direct_lock_url(database_url: str, *, live: bool = False):
     url = make_url(database_url)
     host = (url.host or "").lower()
     if not url.drivername.startswith("postgresql"):
         raise ValueError("PostgreSQL is required for worker locking")
-    if url.database != "kenjibalance_paddle_test":
-        raise ValueError("Worker lock requires isolated Sandbox database")
+    required_db = "kenjibalance_paddle_prod" if live else "kenjibalance_paddle_test"
+    if url.database != required_db:
+        raise ValueError("Worker lock requires isolated Paddle environment database")
     if not host.endswith(".neon.tech"):
         raise ValueError("Worker lock requires Neon Sandbox")
     # Neon pooler hostname: ep-abc-pooler.region.aws.neon.tech.
@@ -36,7 +37,9 @@ def direct_lock_url(database_url: str):
 
 @contextmanager
 def exclusive_paddle_worker():
-    url = direct_lock_url(get_settings().database_url)
+    settings = get_settings()
+    live = settings.environment == "production" and not settings.paddle_sandbox
+    url = direct_lock_url(settings.database_url, live=live)
     # NullPool + a dedicated direct connection ensure a stable backend PID
     # across separate lock/unlock SQL statements. AUTOCOMMIT avoids an idle
     # transaction while external payment checks are running.
