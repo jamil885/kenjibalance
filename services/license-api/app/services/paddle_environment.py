@@ -45,3 +45,15 @@ def require_paddle_purchase_environment(settings: Settings) -> None:
         raise ValueError("Paddle Live catalog IDs required")
     if not settings.license_encryption_key or not settings.license_key_pepper:
         raise ValueError("Paddle Live license encryption settings required")
+
+
+def check_worker_settings(settings: Settings) -> None:
+    """Allow Sandbox worker, or explicitly enabled isolated Paddle Live worker.
+
+    HTTP execute/delivery opt-ins remain separate and are checked by routes.
+    """
+    if settings.environment == "development" and settings.paddle_sandbox:
+        from app.services.paddle_event_cli import check_sandbox_settings
+        check_sandbox_settings(settings)
+        return
+    require_paddle_purchase_environment(settings)
