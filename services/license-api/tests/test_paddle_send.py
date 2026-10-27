@@ -87,5 +87,5 @@ def test_unregistered_delivery_cannot_send(db, settings):
 def test_production_cannot_use_manual_delivery(db, settings):
     cfg, row, raw_key, delivery = setup(db, settings)
     cfg = cfg.model_copy(update={"environment": "production"})
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         send_prepared_paddle_license(db, cfg, Verifier(), FakeResend(), "txn_delivery_send")
