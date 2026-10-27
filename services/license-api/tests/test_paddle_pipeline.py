@@ -51,7 +51,7 @@ def test_refund_prevents_new_license(db, settings):
 
 
 def test_production_refused(db, settings):
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         prepare_verified_purchase(db, settings, FakeVerifier(), "txn_pipeline3")
 
 
