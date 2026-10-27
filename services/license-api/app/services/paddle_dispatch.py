@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.models.license import License
 from app.models.license_delivery import LicenseDelivery
 from app.models.webhook_event import WebhookEvent
@@ -16,8 +17,7 @@ from app.services.paddle_verification import PaddleVerificationClient
 
 
 def prepared_transaction_ids(db: Session, settings: Settings, limit: int = 20) -> list[str]:
-    if settings.environment != "development" or not settings.paddle_sandbox:
-        raise ValueError("Paddle delivery dispatch is sandbox-only")
+    require_paddle_purchase_environment(settings)
     if not 1 <= limit <= 100:
         raise ValueError("invalid dispatch limit")
     return list(db.scalars(
