@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.models.license import License
 from app.models.license_delivery import LicenseDelivery
 from app.security.hashing import email_hash, license_key_hash
@@ -32,8 +33,7 @@ def send_prepared_paddle_license(
     Holds a row lock while reserving the delivery. A transport exception marks
     REVIEW_REQUIRED, because the provider may have accepted the message.
     """
-    if settings.environment != "development" or not settings.paddle_sandbox:
-        raise ValueError("manual license delivery is sandbox-only")
+    require_paddle_purchase_environment(settings)
     if settings.email_delivery not in {"resend", "nitrosend"}:
         raise ValueError("transactional email delivery is not configured")
     sender = settings.email_from if settings.email_delivery == "resend" else settings.nitrosend_from
