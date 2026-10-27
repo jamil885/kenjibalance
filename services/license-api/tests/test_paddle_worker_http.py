@@ -218,3 +218,37 @@ def test_deliver_dispatches_only_eligible_prepared_licenses(client, monkeypatch)
     assert response.status_code == 200
     assert response.json() == {"status": "delivered", "ready": 1, "sent": 1}
     assert calls == [("verifier", "sender")]
+
+
+def test_live_worker_rejected_until_separate_processing_opt_in(client):
+    http, cfg = client
+    live = cfg.model_copy(update={
+        "environment": "production",
+        "licensing_provider": "paddle",
+        "paddle_sandbox": False,
+        "paddle_worker_http_execute_enabled": True,
+        "paddle_live_processing_enabled": False,
+    })
+    app.dependency_overrides[get_settings] = lambda: live
+    response = http.post("/v1/internal/paddle-worker/execute", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    })
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Paddle worker unavailable"
+
+
+def test_live_delivery_rejected_until_separate_processing_opt_in(client):
+    http, cfg = client
+    live = cfg.model_copy(update={
+        "environment": "production",
+        "licensing_provider": "paddle",
+        "paddle_sandbox": False,
+        "paddle_worker_http_delivery_enabled": True,
+        "paddle_live_processing_enabled": False,
+    })
+    app.dependency_overrides[get_settings] = lambda: live
+    response = http.post("/v1/internal/paddle-worker/deliver", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    })
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Paddle worker unavailable"
