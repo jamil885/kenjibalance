@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.services.paddle_activation import activate_verified_paddle_license
 from app.services.paddle_delivery import register_paddle_delivery
 from app.services.paddle_fulfillment import PaddleFulfillment
@@ -31,8 +32,7 @@ def prepare_verified_purchase(
     transaction_id: str,
 ) -> PurchasePipelineResult:
     """Idempotently prepare a completed base purchase for separate delivery."""
-    if settings.environment != "development" or not settings.paddle_sandbox:
-        raise ValueError("Paddle purchase orchestration is sandbox-only")
+    require_paddle_purchase_environment(settings)
     if not transaction_id.startswith("txn_"):
         raise ValueError("invalid Paddle transaction ID")
 
