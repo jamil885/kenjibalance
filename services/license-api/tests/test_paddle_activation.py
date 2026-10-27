@@ -77,5 +77,5 @@ def test_refunded_license_cannot_be_resurrected(db, settings):
 def test_production_activation_is_rejected(db, settings):
     cfg, row = staged(db, settings)
     cfg = cfg.model_copy(update={"environment": "production"})
-    with pytest.raises(ValueError, match="sandbox-only"):
+    with pytest.raises(ValueError, match="not enabled for this environment"):
         activate_verified_paddle_license(db, cfg, FakeVerifier(), "txn_activation_test")
