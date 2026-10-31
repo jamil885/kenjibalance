@@ -116,3 +116,25 @@ def test_simulator_adjustment_is_ignored(db, settings):
     db.refresh(event)
     assert license_row.status == "ACTIVE"
     assert event.status == "IGNORED"
+
+
+def test_unknown_refund_is_held_and_does_not_block_known_refund(db, settings):
+    cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
+    known = add_license(db)
+    unknown = WebhookEvent(
+        provider="paddle", dedupe_key="evt_unknown_before_purchase",
+        event_type="adjustment.updated", transaction_id="txn_unknown_before_purchase",
+        status="RECEIVED", received_at=datetime(2026, 1, 1, tzinfo=UTC),
+        processed_at=None,
+    )
+    db.add(unknown)
+    db.commit()
+    approved = add_adjustment(db, event_id="evt_known_after_unknown")
+    assert process_queued_paddle_adjustments(db, cfg, Verifier(True)) == 1
+    db.refresh(unknown)
+    db.refresh(approved)
+    db.refresh(known)
+    assert unknown.status == "REVIEW_REQUIRED"
+    assert approved.status == "PROCESSED"
+    assert known.status == "REFUNDED"
+    assert process_queued_paddle_adjustments(db, cfg, Verifier(True)) == 0
