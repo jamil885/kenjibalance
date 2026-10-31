@@ -15,6 +15,8 @@ from app.services.paddle_verification import PaddleVerificationClient
 from app.services.paddle_worker_lock import exclusive_paddle_worker
 from app.services.paddle_refund_worker import process_queued_paddle_adjustments
 from app.services.paddle_adjustment_monitor import adjustment_queue_summary
+from app.services.paddle_adjustment_reconcile import reconcile_paddle_adjustment
+from app.services.paddle_verification import PaddleVerificationError
 
 
 router = APIRouter(prefix="/v1/internal/paddle-worker", tags=["internal"], include_in_schema=False)
@@ -139,3 +141,36 @@ def preview_paddle_adjustments(
     except ValueError:
         raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
     return {"status": "preview", **adjustment_queue_summary(db)}
+
+
+@router.post("/adjustments/reconcile/{event_id}")
+def reconcile_reviewed_paddle_adjustment(
+    event_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_worker_token: Annotated[str | None, Header(alias="X-Worker-Token")] = None,
+) -> dict[str, str]:
+    """Operator-triggered review of exactly one signed Paddle adjustment."""
+    configured = settings.paddle_worker_http_secret
+    if not configured or not x_worker_token or not hmac.compare_digest(x_worker_token, configured):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    if not settings.paddle_worker_http_reconcile_enabled:
+        raise HTTPException(status_code=503, detail="Paddle reconciliation disabled")
+    try:
+        check_worker_settings(settings)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
+    # Reject malformed IDs before constructing a Paddle HTTP client.
+    if not event_id.startswith("evt_") or len(event_id) > 128:
+        raise HTTPException(status_code=400, detail="invalid event ID")
+    with exclusive_paddle_worker() as acquired:
+        if not acquired:
+            return {"status": "busy"}
+        verifier = PaddleVerificationClient(settings)
+        try:
+            outcome = reconcile_paddle_adjustment(db, settings, verifier, event_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PaddleVerificationError as exc:
+            raise HTTPException(status_code=503, detail="Paddle verification unavailable") from exc
+    return {"status": outcome.lower()}
