@@ -13,6 +13,7 @@ from app.services.nitrosend_license import NitrosendLicenseClient
 from app.services.paddle_environment import check_worker_settings
 from app.services.paddle_verification import PaddleVerificationClient
 from app.services.paddle_worker_lock import exclusive_paddle_worker
+from app.services.paddle_refund_worker import process_queued_paddle_adjustments
 
 
 router = APIRouter(prefix="/v1/internal/paddle-worker", tags=["internal"], include_in_schema=False)
@@ -96,3 +97,27 @@ def deliver_paddle_licenses(
         sender = NitrosendLicenseClient(settings.nitrosend_api_key)
         sent = dispatch_prepared_deliveries(db, settings, verifier, sender)
     return {"status": "delivered", "ready": ready, "sent": sent}
+
+
+@router.post("/adjustments")
+def process_paddle_adjustment_worker(
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_worker_token: Annotated[str | None, Header(alias="X-Worker-Token")] = None,
+) -> dict[str, int | str]:
+    """Explicitly enabled Paddle refund verification; no purchase/email actions."""
+    configured = settings.paddle_worker_http_secret
+    if not configured or not x_worker_token or not hmac.compare_digest(x_worker_token, configured):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    if not settings.paddle_worker_http_adjustments_enabled:
+        raise HTTPException(status_code=503, detail="Paddle adjustment processing disabled")
+    try:
+        check_worker_settings(settings)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
+    with exclusive_paddle_worker() as acquired:
+        if not acquired:
+            return {"status": "busy", "processed": 0}
+        verifier = PaddleVerificationClient(settings)
+        processed = process_queued_paddle_adjustments(db, settings, verifier)
+    return {"status": "processed", "processed": processed}
