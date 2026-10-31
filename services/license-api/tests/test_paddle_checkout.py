@@ -101,3 +101,37 @@ def test_reject_extra_device_for_wrong_owner_or_key(db, settings, email, key):
             db, email=email, license_key=key
         )
     assert calls == []
+
+
+@pytest.mark.parametrize("live_processing,execute,delivery", [
+    (False, True, True),
+    (True, False, True),
+    (True, True, False),
+])
+def test_live_checkout_requires_complete_fulfillment(settings, live_processing, execute, delivery):
+    cfg = configured(settings).model_copy(update={
+        "environment": "production",
+        "paddle_sandbox": False,
+        "paddle_api_key": "pdl_live_apikey_test_only",
+        "paddle_live_processing_enabled": live_processing,
+        "paddle_worker_http_execute_enabled": execute,
+        "paddle_worker_http_delivery_enabled": delivery,
+    })
+    calls = []
+    with pytest.raises(PaddleCheckoutError, match="Live fulfillment is not enabled"):
+        PaddleCheckoutClient(cfg, fake_http(calls)).base_checkout()
+    assert calls == []
+
+
+def test_live_checkout_allows_fulfillment_enabled(settings):
+    cfg = configured(settings).model_copy(update={
+        "environment": "production",
+        "paddle_sandbox": False,
+        "paddle_api_key": "pdl_live_apikey_test_only",
+        "paddle_live_processing_enabled": True,
+        "paddle_worker_http_execute_enabled": True,
+        "paddle_worker_http_delivery_enabled": True,
+    })
+    calls = []
+    PaddleCheckoutClient(cfg, fake_http(calls)).base_checkout()
+    assert calls[0][0] == "api.paddle.com"
