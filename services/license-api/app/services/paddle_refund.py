@@ -13,6 +13,11 @@ from app.models.license import License
 from app.models.purchase import LicensePurchase
 
 
+class PaddleRefundReconciliationRequired(ValueError):
+    """Paddle transaction needs human reconciliation before marking event handled."""
+
+
+
 def revoke_verified_paddle_purchase(db: Session, transaction_id: str) -> str:
     """Revoke a verified adverse transaction, idempotently.
 
@@ -36,11 +41,11 @@ def revoke_verified_paddle_purchase(db: Session, transaction_id: str) -> str:
             License.provider == "paddle",
         ).with_for_update())
         if license_row is None or purchase.type != "EXTRA_DEVICE":
-            raise ValueError("Paddle refund purchase record is inconsistent")
+            raise PaddleRefundReconciliationRequired("Paddle refund purchase record is inconsistent")
         if purchase.status == "REFUNDED":
             return "ALREADY_REVOKED"
         if purchase.status != "COMPLETED" or purchase.quantity != 1:
-            raise ValueError("Paddle extra-device purchase is not completed")
+            raise PaddleRefundReconciliationRequired("Paddle extra-device purchase is not completed")
         purchase.status = "REFUNDED"
         license_row.extra_device_slots = max(0, license_row.extra_device_slots - 1)
         license_row.updated_at = now
@@ -59,11 +64,11 @@ def revoke_verified_paddle_purchase(db: Session, transaction_id: str) -> str:
         License.provider_order_id == transaction_id,
     ).with_for_update())
     if license_row is None:
-        raise ValueError("Paddle transaction has not been fulfilled locally")
+        raise PaddleRefundReconciliationRequired("Paddle transaction has not been fulfilled locally")
     if license_row.status == "REFUNDED":
         return "ALREADY_REVOKED"
     if license_row.status not in {"ACTIVE", "PENDING"}:
-        raise ValueError("unexpected Paddle license state")
+        raise PaddleRefundReconciliationRequired("unexpected Paddle license state")
     license_row.status = "REFUNDED"
     license_row.updated_at = now
     for device in db.scalars(select(Device).where(
