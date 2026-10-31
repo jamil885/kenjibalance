@@ -252,3 +252,77 @@ def test_live_delivery_rejected_until_separate_processing_opt_in(client):
     })
     assert response.status_code == 503
     assert response.json()["detail"] == "Paddle worker unavailable"
+
+
+def test_adjustments_worker_requires_token_and_separate_opt_in(client):
+    http, cfg = client
+    path = "/v1/internal/paddle-worker/adjustments"
+    assert http.post(path).status_code == 401
+    assert http.post(path, headers={"X-Worker-Token": "wrong"}).status_code == 401
+    assert http.post(path, headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    }).status_code == 503
+
+
+def test_adjustments_worker_executes_only_verified_refunds(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_adjustments_enabled": True,
+    })
+
+    @contextmanager
+    def fake_lock():
+        yield True
+
+    calls = []
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", fake_lock)
+    monkeypatch.setattr(paddle_worker, "PaddleVerificationClient", lambda *a: "verifier")
+    def fake_process(db, settings, verifier):
+        calls.append(verifier)
+        return 2
+    monkeypatch.setattr(paddle_worker, "process_queued_paddle_adjustments", fake_process)
+    response = http.post("/v1/internal/paddle-worker/adjustments", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    })
+    assert response.status_code == 200
+    assert response.json() == {"status": "processed", "processed": 2}
+    assert calls == ["verifier"]
+
+
+def test_adjustments_worker_busy_does_not_process(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_adjustments_enabled": True,
+    })
+    @contextmanager
+    def busy_lock():
+        yield False
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", busy_lock)
+    monkeypatch.setattr(paddle_worker, "process_queued_paddle_adjustments",
+                        lambda *a: pytest.fail("Busy adjustment worker must not run"))
+    response = http.post("/v1/internal/paddle-worker/adjustments", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    })
+    assert response.status_code == 200
+    assert response.json() == {"status": "busy", "processed": 0}
+
+
+def test_adjustments_worker_live_requires_opt_in(client):
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "environment": "production",
+        "licensing_provider": "paddle",
+        "paddle_sandbox": False,
+        "paddle_worker_http_adjustments_enabled": True,
+        "paddle_live_processing_enabled": False,
+    })
+    response = http.post("/v1/internal/paddle-worker/adjustments", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    })
+    assert response.status_code == 503
