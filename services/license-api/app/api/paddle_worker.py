@@ -14,6 +14,7 @@ from app.services.paddle_environment import check_worker_settings
 from app.services.paddle_verification import PaddleVerificationClient
 from app.services.paddle_worker_lock import exclusive_paddle_worker
 from app.services.paddle_refund_worker import process_queued_paddle_adjustments
+from app.services.paddle_adjustment_monitor import adjustment_queue_summary
 
 
 router = APIRouter(prefix="/v1/internal/paddle-worker", tags=["internal"], include_in_schema=False)
@@ -121,3 +122,20 @@ def process_paddle_adjustment_worker(
         verifier = PaddleVerificationClient(settings)
         processed = process_queued_paddle_adjustments(db, settings, verifier)
     return {"status": "processed", "processed": processed}
+
+
+@router.post("/adjustments/preview")
+def preview_paddle_adjustments(
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_worker_token: Annotated[str | None, Header(alias="X-Worker-Token")] = None,
+) -> dict[str, int | str]:
+    """Read-only adjustment backlog summary; safe while processing is disabled."""
+    configured = settings.paddle_worker_http_secret
+    if not configured or not x_worker_token or not hmac.compare_digest(x_worker_token, configured):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    try:
+        check_worker_settings(settings)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
+    return {"status": "preview", **adjustment_queue_summary(db)}
