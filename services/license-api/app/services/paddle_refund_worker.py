@@ -7,7 +7,7 @@ from app.models.webhook_event import WebhookEvent
 from app.services.licenses import utcnow
 from app.services.paddle_environment import require_paddle_purchase_environment
 from app.services.paddle_refund import revoke_verified_paddle_purchase
-from app.services.paddle_verification import PaddleVerificationClient
+from app.services.paddle_verification import PaddleAdjustmentReviewRequired, PaddleVerificationClient
 
 
 def process_queued_paddle_adjustments(
@@ -40,7 +40,15 @@ def process_queued_paddle_adjustments(
             raise ValueError("unexpected Paddle event ID")
         # The stored webhook carries only a transaction link. Revalidate all
         # financial facts independently against Paddle before changing access.
-        verifier.verify_full_adverse_adjustment(event.transaction_id)
+        try:
+            verifier.verify_full_adverse_adjustment(event.transaction_id)
+        except PaddleAdjustmentReviewRequired:
+            # A later adjustment.updated event can handle approval. Keep this
+            # event for audit without repeatedly blocking newer adjustments.
+            event.status = "REVIEW_REQUIRED"
+            event.processed_at = utcnow()
+            db.commit()
+            continue
         revoke_verified_paddle_purchase(db, event.transaction_id)
         event.status = "PROCESSED"
         event.processed_at = utcnow()
