@@ -8,6 +8,9 @@ from app.services.paddle_verification import PaddleVerificationClient, PaddleVer
 @pytest.mark.parametrize("action,status,kind,allowed", [
     ("refund", "approved", "full", True),
     ("chargeback", "approved", "full", True),
+    ("chargeback_warning", "approved", "full", False),
+    ("chargeback_warning", "pending_approval", "full", False),
+    ("chargeback_reverse", "approved", "full", False),
     ("refund", "pending_approval", "full", False),
     ("refund", "approved", "partial", False),
     ("refund", "rejected", "full", False),
