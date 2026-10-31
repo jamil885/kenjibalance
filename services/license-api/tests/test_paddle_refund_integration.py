@@ -138,3 +138,23 @@ def test_pending_signed_refund_is_held_without_revocation(db, settings):
     assert device.status == "ACTIVE"
     event = db.scalar(select(WebhookEvent).where(WebhookEvent.provider == "paddle"))
     assert event.status == "REVIEW_REQUIRED"
+
+
+def test_invalid_webhook_signature_cannot_enqueue_refund(db, settings):
+    from fastapi import HTTPException
+    import pytest
+
+    cfg = settings.model_copy(update={
+        "environment": "development", "paddle_sandbox": True,
+        "paddle_api_key": "pdl_sdbx_apikey_mock",
+        "paddle_webhook_secret": "test-webhook-signature-secret",
+    })
+    license_row, device = seed(db)
+    with pytest.raises(HTTPException) as exc:
+        deliver_signed_adjustment(db, cfg, valid=False)
+    assert exc.value.status_code == 401
+    assert db.scalar(select(WebhookEvent).where(WebhookEvent.provider == "paddle")) is None
+    db.refresh(license_row)
+    db.refresh(device)
+    assert license_row.status == "ACTIVE"
+    assert device.status == "ACTIVE"
