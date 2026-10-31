@@ -108,12 +108,18 @@ async def paddle_webhook(
         return {"status": "duplicate"}
     is_simulation = event_id.startswith("ntfsimevt_")
     transaction_id = None
-    if event_type == "transaction.completed" and not is_simulation:
+    if event_type in {"transaction.completed", "adjustment.created", "adjustment.updated"} and not is_simulation:
         data = payload.get("data")
-        if not isinstance(data, dict) or not isinstance(data.get("id"), str):
-            raise HTTPException(status_code=400, detail="missing Paddle transaction")
-        candidate = data["id"]
-        if not candidate.startswith("txn_") or len(candidate) > 128:
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=400, detail="missing Paddle event data")
+        # An adjustment's data.id is adj_*, not txn_*; retain its actual
+        # transaction_id for a separate verified refund/dispute worker.
+        candidate = (
+            data.get("id")
+            if event_type == "transaction.completed"
+            else data.get("transaction_id")
+        )
+        if not isinstance(candidate, str) or not candidate.startswith("txn_") or len(candidate) > 128:
             raise HTTPException(status_code=400, detail="invalid Paddle transaction ID")
         transaction_id = candidate
     db.add(WebhookEvent(
