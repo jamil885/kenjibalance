@@ -8,6 +8,11 @@ class PaddleVerificationError(Exception):
     pass
 
 
+class PaddleAdjustmentReviewRequired(PaddleVerificationError):
+    """Provider confirmed an unresolved or non-full adjustment; do not revoke."""
+    pass
+
+
 class PaddleVerificationClient:
     def __init__(self, settings: Settings, client: httpx.Client | None = None):
         if not settings.paddle_api_key:
@@ -212,14 +217,14 @@ class PaddleVerificationClient:
                 status = adj.get("status")
                 if action in {"refund", "chargeback", "chargeback_warning"} and status not in {"rejected", "reversed"}:
                     if status != "approved" or adj.get("type") != "full":
-                        raise PaddleVerificationError("Paddle adjustment requires manual review")
+                        raise PaddleAdjustmentReviewRequired("Paddle adjustment requires manual review")
                     found = True
             pagination = (payload.get("meta") or {}).get("pagination")
             if not isinstance(pagination, dict) or not isinstance(pagination.get("has_more"), bool):
                 raise PaddleVerificationError("invalid Paddle pagination")
             if not pagination["has_more"]:
                 if not found:
-                    raise PaddleVerificationError("no approved full adverse adjustment")
+                    raise PaddleAdjustmentReviewRequired("no approved full adverse adjustment")
                 return
             next_url = pagination.get("next")
             if not isinstance(next_url, str) or not next_url.startswith(base + "/adjustments?"):
