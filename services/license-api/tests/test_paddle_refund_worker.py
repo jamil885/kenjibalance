@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.models.license import License
 from app.models.webhook_event import WebhookEvent
 from app.services.paddle_refund_worker import process_queued_paddle_adjustments
+from app.services.paddle_verification import PaddleAdjustmentReviewRequired, PaddleVerificationError
 
 
 def add_license(db):
@@ -40,7 +41,7 @@ class Verifier:
     def verify_full_adverse_adjustment(self, txn):
         self.calls.append(txn)
         if not self.approved:
-            raise ValueError("Paddle adjustment requires manual review")
+            raise PaddleAdjustmentReviewRequired("Paddle adjustment requires manual review")
 
 
 def test_approved_full_refund_revokes_once(db, settings):
@@ -61,14 +62,50 @@ def test_uncertain_adjustment_does_not_revoke(db, settings):
     cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
     license_row = add_license(db)
     event = add_adjustment(db)
-    with pytest.raises(ValueError, match="manual review"):
-        process_queued_paddle_adjustments(db, cfg, Verifier(False))
+    assert process_queued_paddle_adjustments(db, cfg, Verifier(False)) == 0
+    db.refresh(license_row)
+    db.refresh(event)
+    assert license_row.status == "ACTIVE"
+    assert event.status == "REVIEW_REQUIRED"
+
+
+def test_pending_adjustment_does_not_block_newer_approved_refund(db, settings):
+    cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
+    license_row = add_license(db)
+    pending = add_adjustment(db, event_id="evt_pending_adjustment")
+    approved = add_adjustment(db, event_id="evt_approved_adjustment")
+    class ApprovesSecond:
+        def __init__(self):
+            self.count = 0
+
+        def verify_full_adverse_adjustment(self, txn):
+            self.count += 1
+            if self.count == 1:
+                raise PaddleAdjustmentReviewRequired("pending approval")
+    verifier = ApprovesSecond()
+    assert process_queued_paddle_adjustments(db, cfg, verifier) == 1
+    db.refresh(license_row)
+    db.refresh(pending)
+    db.refresh(approved)
+    assert pending.status == "REVIEW_REQUIRED"
+    assert approved.status == "PROCESSED"
+    assert license_row.status == "REFUNDED"
+
+
+def test_provider_api_failure_remains_retryable(db, settings):
+    cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
+    license_row = add_license(db)
+    event = add_adjustment(db)
+    class Down:
+        def verify_full_adverse_adjustment(self, txn):
+            raise PaddleVerificationError("Paddle unavailable")
+    with pytest.raises(PaddleVerificationError):
+        process_queued_paddle_adjustments(db, cfg, Down())
     db.rollback()
     db.refresh(license_row)
     db.refresh(event)
     assert license_row.status == "ACTIVE"
     assert event.status == "RECEIVED"
-
 
 def test_simulator_adjustment_is_ignored(db, settings):
     cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
