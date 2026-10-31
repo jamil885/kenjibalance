@@ -326,3 +326,27 @@ def test_adjustments_worker_live_requires_opt_in(client):
         "X-Worker-Token": cfg.paddle_worker_http_secret,
     })
     assert response.status_code == 503
+
+
+def test_adjustment_preview_is_authenticated_and_read_only(client):
+    http, cfg = client
+    path = "/v1/internal/paddle-worker/adjustments/preview"
+    assert http.post(path).status_code == 401
+    assert http.post(path, headers={"X-Worker-Token": "wrong"}).status_code == 401
+    response = http.post(path, headers={"X-Worker-Token": cfg.paddle_worker_http_secret})
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "preview", "queued": 0, "review_required": 0, "processed": 0,
+    }
+    assert http.get(path).status_code == 405
+
+
+def test_adjustment_preview_rejects_unsafe_environment(client):
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_sandbox": False,
+    })
+    response = http.post("/v1/internal/paddle-worker/adjustments/preview", headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    })
+    assert response.status_code == 503
