@@ -215,7 +215,10 @@ class PaddleVerificationClient:
                     raise PaddleVerificationError("unexpected Paddle adjustment")
                 action = adj.get("action")
                 status = adj.get("status")
-                if action in {"refund", "chargeback", "chargeback_warning"} and status not in {"rejected", "reversed"}:
+                if action == "chargeback_warning" and status not in {"rejected", "reversed"}:
+                    # A warning is not an established chargeback. Require review.
+                    raise PaddleAdjustmentReviewRequired("Paddle chargeback warning requires manual review")
+                if action in {"refund", "chargeback"} and status not in {"rejected", "reversed"}:
                     if status != "approved" or adj.get("type") != "full":
                         raise PaddleAdjustmentReviewRequired("Paddle adjustment requires manual review")
                     found = True
