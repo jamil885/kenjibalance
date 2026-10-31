@@ -179,3 +179,50 @@ class PaddleVerificationClient:
         if price_id == self.settings.paddle_extra_device_price_id:
             return "extra_device"
         raise PaddleVerificationError("purchase price is not recognized")
+
+    def verify_full_adverse_adjustment(self, transaction_id: str) -> None:
+        """Require a Paddle-confirmed full approved refund or chargeback.
+
+        Pending or partial refunds are held for manual review instead of
+        silently revoking a perpetual license for a partial reimbursement.
+        """
+        if not isinstance(transaction_id, str) or not transaction_id.startswith("txn_") or len(transaction_id) > 128:
+            raise PaddleVerificationError("invalid transaction identifier")
+        base = "https://sandbox-api.paddle.com" if self.settings.paddle_sandbox else "https://api.paddle.com"
+        url = base + "/adjustments"
+        params = {"transaction_id": transaction_id, "per_page": 50}
+        found = False
+        for _ in range(20):
+            try:
+                response = self.client.get(url, params=params, headers={
+                    "Authorization": f"Bearer {self.settings.paddle_api_key}",
+                    "Paddle-Version": "1",
+                    "Accept": "application/json",
+                })
+                response.raise_for_status()
+                payload = response.json()
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                raise PaddleVerificationError("could not verify Paddle adjustments") from exc
+            if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+                raise PaddleVerificationError("invalid Paddle adjustments response")
+            for adj in payload["data"]:
+                if not isinstance(adj, dict) or adj.get("transaction_id") != transaction_id:
+                    raise PaddleVerificationError("unexpected Paddle adjustment")
+                action = adj.get("action")
+                status = adj.get("status")
+                if action in {"refund", "chargeback", "chargeback_warning"} and status not in {"rejected", "reversed"}:
+                    if status != "approved" or adj.get("type") != "full":
+                        raise PaddleVerificationError("Paddle adjustment requires manual review")
+                    found = True
+            pagination = (payload.get("meta") or {}).get("pagination")
+            if not isinstance(pagination, dict) or not isinstance(pagination.get("has_more"), bool):
+                raise PaddleVerificationError("invalid Paddle pagination")
+            if not pagination["has_more"]:
+                if not found:
+                    raise PaddleVerificationError("no approved full adverse adjustment")
+                return
+            next_url = pagination.get("next")
+            if not isinstance(next_url, str) or not next_url.startswith(base + "/adjustments?"):
+                raise PaddleVerificationError("invalid Paddle pagination URL")
+            url, params = next_url, None
+        raise PaddleVerificationError("Paddle adjustments pagination exceeded safe limit")
