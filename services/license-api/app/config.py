@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
     paddle_worker_http_execute_enabled: bool = False  # Must be explicitly enabled; never enables email delivery
     paddle_worker_http_delivery_enabled: bool = False
-    paddle_worker_http_adjustments_enabled: bool = False  # Separate opt-in for verified refunds/disputes  # Separate opt-in required for Nitrosend mail
+    paddle_worker_http_adjustments_enabled: bool = False  # Separate opt-in for verified refunds/disputes
+    paddle_worker_http_reconcile_enabled: bool = False  # Separate operator-only opt-in
     paddle_main_product_id: str = "pro_01m5dze00fnh7drcyt8dpcp7gy"
     paddle_main_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
     paddle_extra_device_product_id: str | None = None
