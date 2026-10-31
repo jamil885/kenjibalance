@@ -6,7 +6,7 @@ from app.config import Settings
 from app.models.webhook_event import WebhookEvent
 from app.services.licenses import utcnow
 from app.services.paddle_environment import require_paddle_purchase_environment
-from app.services.paddle_refund import revoke_verified_paddle_purchase
+from app.services.paddle_refund import PaddleRefundReconciliationRequired, revoke_verified_paddle_purchase
 from app.services.paddle_verification import PaddleAdjustmentReviewRequired, PaddleVerificationClient
 
 
@@ -49,7 +49,14 @@ def process_queued_paddle_adjustments(
             event.processed_at = utcnow()
             db.commit()
             continue
-        revoke_verified_paddle_purchase(db, event.transaction_id)
+        try:
+            revoke_verified_paddle_purchase(db, event.transaction_id)
+        except PaddleRefundReconciliationRequired:
+            # The refund might precede local fulfillment; isolate for review.
+            event.status = "REVIEW_REQUIRED"
+            event.processed_at = utcnow()
+            db.commit()
+            continue
         event.status = "PROCESSED"
         event.processed_at = utcnow()
         db.commit()
