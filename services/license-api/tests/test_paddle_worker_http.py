@@ -350,3 +350,81 @@ def test_adjustment_preview_rejects_unsafe_environment(client):
         "X-Worker-Token": cfg.paddle_worker_http_secret,
     })
     assert response.status_code == 503
+
+
+def test_manual_reconciliation_requires_token_and_explicit_opt_in(client):
+    http, cfg = client
+    path = "/v1/internal/paddle-worker/adjustments/reconcile/evt_reviewed"
+    assert http.post(path).status_code == 401
+    assert http.post(path, headers={"X-Worker-Token": "bad"}).status_code == 401
+    assert http.post(path, headers={
+        "X-Worker-Token": cfg.paddle_worker_http_secret,
+    }).status_code == 503
+
+
+def test_manual_reconciliation_uses_lock_and_event_id(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_reconcile_enabled": True,
+    })
+
+    @contextmanager
+    def acquired():
+        yield True
+
+    calls = []
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", acquired)
+    monkeypatch.setattr(paddle_worker, "PaddleVerificationClient", lambda cfg: "verifier")
+    def reconcile(db, settings, verifier, event_id):
+        calls.append((verifier, event_id))
+        return "REVIEW_REQUIRED"
+    monkeypatch.setattr(paddle_worker, "reconcile_paddle_adjustment", reconcile)
+    response = http.post(
+        "/v1/internal/paddle-worker/adjustments/reconcile/evt_one_event",
+        headers={"X-Worker-Token": cfg.paddle_worker_http_secret},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "review_required"}
+    assert calls == [("verifier", "evt_one_event")]
+
+
+def test_manual_reconciliation_busy_never_calls_provider(client, monkeypatch):
+    from contextlib import contextmanager
+    from app.api import paddle_worker
+
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_reconcile_enabled": True,
+    })
+
+    @contextmanager
+    def busy():
+        yield False
+
+    monkeypatch.setattr(paddle_worker, "exclusive_paddle_worker", busy)
+    monkeypatch.setattr(paddle_worker, "PaddleVerificationClient",
+        lambda *a: pytest.fail("Busy worker must not call provider"))
+    response = http.post(
+        "/v1/internal/paddle-worker/adjustments/reconcile/evt_one_event",
+        headers={"X-Worker-Token": cfg.paddle_worker_http_secret},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "busy"}
+
+
+def test_manual_reconciliation_rejects_bad_id_and_unsafe_environment(client):
+    http, cfg = client
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_reconcile_enabled": True,
+    })
+    prefix = "/v1/internal/paddle-worker/adjustments/reconcile/"
+    headers = {"X-Worker-Token": cfg.paddle_worker_http_secret}
+    assert http.post(prefix + "wrong", headers=headers).status_code == 400
+    app.dependency_overrides[get_settings] = lambda: cfg.model_copy(update={
+        "paddle_worker_http_reconcile_enabled": True,
+        "paddle_sandbox": False,
+    })
+    assert http.post(prefix + "evt_one_event", headers=headers).status_code == 503
