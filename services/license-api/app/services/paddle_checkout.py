@@ -29,6 +29,13 @@ class PaddleCheckoutClient:
         if s.environment == "production":
             if s.paddle_sandbox or not s.paddle_api_key or not s.paddle_api_key.startswith("pdl_live_apikey_"):
                 raise PaddleCheckoutError("Paddle Live checkout configuration is invalid")
+            # A Live transaction may charge a customer. Require fulfillment gates.
+            if not (
+                s.paddle_live_processing_enabled
+                and s.paddle_worker_http_execute_enabled
+                and s.paddle_worker_http_delivery_enabled
+            ):
+                raise PaddleCheckoutError("Paddle Live fulfillment is not enabled")
         elif s.environment == "development":
             if not s.paddle_sandbox or not s.paddle_api_key or not s.paddle_api_key.startswith("pdl_sdbx_apikey_"):
                 raise PaddleCheckoutError("Paddle Sandbox checkout configuration is invalid")
