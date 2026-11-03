@@ -34,6 +34,7 @@ class PaddleCheckoutClient:
                 s.paddle_live_processing_enabled
                 and s.paddle_worker_http_execute_enabled
                 and s.paddle_worker_http_delivery_enabled
+                and s.paddle_worker_http_adjustments_enabled
             ):
                 raise PaddleCheckoutError("Paddle Live fulfillment is not enabled")
         elif s.environment == "development":
