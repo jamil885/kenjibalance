@@ -26,3 +26,6 @@ ledgeria-fiscal-application = { path = "../fiscal-application" }
 
 ledgeria-reliability-domain = { path = "../reliability-domain" }
 ledgeria-reliability-application = { path = "../reliability-application" }
+
+ledgeria-importing-application = { path = "../importing-application" }
+sha2.workspace = true

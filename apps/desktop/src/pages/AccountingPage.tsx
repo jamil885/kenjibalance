@@ -1,3 +1,5 @@
+import { ChartImportPanel } from "./ChartImportPanel";
+import { AccountingImportPanel } from "./AccountingImportPanel";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   changeAccountingPeriodStatus,
@@ -29,7 +31,7 @@ import {
   type TrialBalanceRow,
 } from "../services/backend";
 
-type Tab = "catalog" | "periods" | "journal" | "trial" | "ledger";
+type Tab = "catalog" | "periods" | "journal" | "trial" | "ledger" | "import" | "chartImport";
 type LineDraft = { accountId: string; debit: string; credit: string; description: string };
 
 const accountTypeLabels: Record<AccountType, string> = {
@@ -217,6 +219,8 @@ export function AccountingPage() {
             ["journal", "Diario"],
             ["trial", "Balance"],
             ["ledger", "Mayor"],
+            ["import", "Importar Excel"],
+            ["chartImport", "Importar catálogo"],
           ] as const).map(([value, label]) => (
             <button key={value} className={tab === value ? "tab-button tab-button--active" : "tab-button"} onClick={() => setTab(value)}>
               {label}
@@ -231,6 +235,8 @@ export function AccountingPage() {
 
       {(error || notice) && <div className={error ? "inline-alert inline-alert--error" : "inline-alert inline-alert--success"}>{error ?? notice}</div>}
 
+      {tab === "chartImport" && <ChartImportPanel workspace={workspace} onImported={async () => { await refresh(workspace); window.dispatchEvent(new Event("kenjibalance:context-changed")); }} />}
+      {tab === "import" && <AccountingImportPanel workspace={workspace} onImported={async () => { await refresh(workspace); window.dispatchEvent(new Event("kenjibalance:context-changed")); }} />}
       {tab === "catalog" && <CatalogPanel accounts={accounts} workspace={workspace} busy={busy} onSeed={() => runAction(async () => { await initializeDefaultChart(workspace.organizationId); }, "Catálogo inicial cargado.")} onCreate={(command) => runAction(async () => { await createAccount(command); }, "Cuenta creada.")} onUpdate={(command) => runAction(async () => { await updateAccount(command); }, "Cuenta actualizada.")} />}
       {tab === "periods" && <PeriodsPanel periods={periods} workspace={workspace} busy={busy} onCreate={(command) => runAction(async () => { await createAccountingPeriod(command); }, "Período creado.")} onStatus={(periodId, status) => runAction(async () => { await changeAccountingPeriodStatus(workspace.organizationId, periodId, status); }, "Estado del período actualizado.")} />}
       {tab === "journal" && <JournalPanel accounts={accounts} journal={journal} drafts={drafts} workspace={workspace} busy={busy} onCreate={(command) => runAction(async () => { await createJournalEntry(command); }, "Borrador guardado.")} onPost={(entryId) => runAction(async () => { await postJournalEntry(workspace.organizationId, entryId); }, "Asiento contabilizado.")} onDeleteDraft={(entryId) => runAction(async () => { await deleteDraftJournalEntry(workspace.organizationId, entryId); }, "Borrador eliminado.")} onReverse={(entry) => runAction(async () => { await reverseJournalEntry(workspace.organizationId, entry.id, todayIsoLocal(), `Reversión · ${entry.description}`, workspace.userId); }, "Asiento revertido con trazabilidad.")} />}
