@@ -523,7 +523,7 @@ impl AccountingRepository for SqliteAccountingRepository {
     }
 }
 
-pub(crate) pub(crate) fn insert_entry_draft(connection: &Connection, entry: &JournalEntry) -> Result<(), RepositoryError> {
+pub(crate) fn insert_entry_draft(connection: &Connection, entry: &JournalEntry) -> Result<(), RepositoryError> {
     connection
         .execute(
             "INSERT INTO journal_entries(\n\
