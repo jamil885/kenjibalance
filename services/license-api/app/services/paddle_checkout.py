@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models.license import License
+from app.services.paddle_environment import require_paddle_purchase_environment
 from app.security.hashing import email_hash, license_key_hash
 
 
@@ -37,6 +38,10 @@ class PaddleCheckoutClient:
                 and s.paddle_worker_http_adjustments_enabled
             ):
                 raise PaddleCheckoutError("Paddle Live fulfillment is not enabled")
+            try:
+                require_paddle_purchase_environment(s)
+            except ValueError as exc:
+                raise PaddleCheckoutError("Paddle Live environment is not ready") from exc
         elif s.environment == "development":
             if not s.paddle_sandbox or not s.paddle_api_key or not s.paddle_api_key.startswith("pdl_sdbx_apikey_"):
                 raise PaddleCheckoutError("Paddle Sandbox checkout configuration is invalid")
