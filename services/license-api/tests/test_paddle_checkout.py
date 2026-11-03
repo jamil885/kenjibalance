@@ -134,7 +134,38 @@ def test_live_checkout_allows_fulfillment_enabled(settings):
         "paddle_worker_http_execute_enabled": True,
         "paddle_worker_http_delivery_enabled": True,
         "paddle_worker_http_adjustments_enabled": True,
+        "database_url": "postgresql+psycopg://tester:secret@ep-test.neon.tech/kenjibalance_paddle_prod",
+        "paddle_webhook_secret": "paddle-live-webhook-test-secret",
+        "paddle_main_product_id": "pro_test_main",
+        "paddle_extra_device_product_id": "pro_test_extra",
+        "license_encryption_key": "test-only-encryption-key",
     })
     calls = []
     PaddleCheckoutClient(cfg, fake_http(calls)).base_checkout()
     assert calls[0][0] == "api.paddle.com"
+
+
+@pytest.mark.parametrize("db_url", [
+    "postgresql+psycopg://tester:secret@127.0.0.1:5432/kenjibalance_paddle_prod",
+    "postgresql+psycopg://tester:secret@ep-test.neon.tech/kenjibalance_paddle_test",
+    "postgresql+psycopg://tester:secret@ep-test.neon.tech/kenjibalance_paddle_prod_copy",
+])
+def test_live_checkout_rejects_nonisolated_database_before_api_call(settings, db_url):
+    cfg = configured(settings).model_copy(update={
+        "environment": "production",
+        "paddle_sandbox": False,
+        "database_url": db_url,
+        "paddle_api_key": "pdl_live_apikey_test_only",
+        "paddle_webhook_secret": "paddle-live-webhook-test-secret",
+        "paddle_live_processing_enabled": True,
+        "paddle_worker_http_execute_enabled": True,
+        "paddle_worker_http_delivery_enabled": True,
+        "paddle_worker_http_adjustments_enabled": True,
+        "paddle_main_product_id": "pro_test_main",
+        "paddle_extra_device_product_id": "pro_test_extra",
+        "license_encryption_key": "test-only-encryption-key",
+    })
+    calls = []
+    with pytest.raises(PaddleCheckoutError, match="environment is not ready"):
+        PaddleCheckoutClient(cfg, fake_http(calls)).base_checkout()
+    assert calls == []
