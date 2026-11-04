@@ -96,7 +96,7 @@ async def paddle_webhook(
     event_type = payload.get("event_type")
     if not isinstance(event_id, str) or not (
         event_id.startswith("evt_")
-        or (settings.paddle_sandbox and event_id.startswith("ntfsimevt_"))
+        or event_id.startswith("ntfsimevt_")
     ):
         raise HTTPException(status_code=400, detail="missing Paddle event ID")
     if not isinstance(event_type, str) or len(event_type) > 64:
@@ -127,7 +127,7 @@ async def paddle_webhook(
         dedupe_key=event_id,
         event_type=event_type,
         transaction_id=transaction_id,
-        status="RECEIVED",
+        status="IGNORED" if is_simulation else "RECEIVED",
         received_at=utcnow(),
         processed_at=None,
     ))
@@ -136,6 +136,7 @@ async def paddle_webhook(
     except IntegrityError:
         db.rollback()
         return {"status": "duplicate"}
-    # Simulation events and unrelated events have no transaction ID and cannot be fulfilled.
+    # Signed simulation events are inert in both Sandbox and Live: no transaction
+    # is attached, and they are never queued for purchase or refund processing.
     # This endpoint never issues a license or calls the Paddle API.
     return {"status": "recorded"}
