@@ -428,3 +428,59 @@ def test_manual_reconciliation_rejects_bad_id_and_unsafe_environment(client):
         "paddle_sandbox": False,
     })
     assert http.post(prefix + "evt_one_event", headers=headers).status_code == 503
+
+
+def test_live_adjustment_preview_read_only_while_workers_disabled(client, monkeypatch):
+    from app.api import paddle_worker
+
+    http, cfg = client
+    live = cfg.model_copy(update={
+        "environment": "production",
+        "licensing_provider": "paddle",
+        "paddle_sandbox": False,
+        "database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/kenjibalance_paddle_prod",
+        "paddle_live_processing_enabled": False,
+        "paddle_worker_http_execute_enabled": False,
+        "paddle_worker_http_delivery_enabled": False,
+        "paddle_worker_http_adjustments_enabled": False,
+    })
+    app.dependency_overrides[get_settings] = lambda: live
+    calls = []
+    monkeypatch.setattr(
+        paddle_worker, "adjustment_queue_summary",
+        lambda db: (calls.append("read") or {"queued": 3, "review_required": 1, "processed": 2}),
+    )
+    headers = {"X-Worker-Token": cfg.paddle_worker_http_secret}
+    assert http.post("/v1/internal/paddle-worker/adjustments/preview").status_code == 401
+    response = http.post("/v1/internal/paddle-worker/adjustments/preview", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "preview", "queued": 3, "review_required": 1, "processed": 2,
+    }
+    assert calls == ["read"]
+    assert http.post("/v1/internal/paddle-worker/execute", headers=headers).status_code == 503
+    assert http.post("/v1/internal/paddle-worker/adjustments", headers=headers).status_code == 503
+    assert http.post("/v1/internal/paddle-worker/deliver", headers=headers).status_code == 503
+
+
+@pytest.mark.parametrize("overrides", [
+    {"database_url": "postgresql+psycopg://tester:example@localhost/kenjibalance_paddle_prod"},
+    {"database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/kenjibalance_paddle_test"},
+    {"licensing_provider": "lemonsqueezy"},
+    {"paddle_sandbox": True},
+])
+def test_live_adjustment_preview_rejects_wrong_environment(client, overrides):
+    http, cfg = client
+    live = cfg.model_copy(update={
+        "environment": "production",
+        "licensing_provider": "paddle",
+        "paddle_sandbox": False,
+        "database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/kenjibalance_paddle_prod",
+        "paddle_live_processing_enabled": False,
+    }).model_copy(update=overrides)
+    app.dependency_overrides[get_settings] = lambda: live
+    response = http.post(
+        "/v1/internal/paddle-worker/adjustments/preview",
+        headers={"X-Worker-Token": cfg.paddle_worker_http_secret},
+    )
+    assert response.status_code == 503
