@@ -27,7 +27,7 @@ def process_queued_purchase_deliveries(
     *,
     limit: int = 20,
 ) -> int:
-    """Prepare RECEIVED events safely; failures remain queued for manual review.
+    """Prepare RECEIVED events safely; failures are deferred to the next run.
 
     Use a database row lock so concurrent PostgreSQL workers do not claim the
     same event. License and delivery uniqueness also protect against retries.
@@ -59,13 +59,13 @@ def process_queued_purchase_deliveries(
             event.processed_at = utcnow()
             db.commit()
             continue
-        if not event.dedupe_key.startswith("evt_"):
-            raise ValueError("unexpected Paddle event ID; manual review required")
         transaction_id = event.transaction_id
         # This verifies the transaction and all adjustments with Paddle itself.
         # Prior stages may already be committed when a later stage fails.
         # The idempotent pipeline makes a subsequent authorized retry safe.
         try:
+            if not event.dedupe_key.startswith("evt_"):
+                raise ValueError("unexpected Paddle event ID")
             purchase_kind = verifier.purchase_kind(transaction_id)
             if purchase_kind == "main":
                 prepare_verified_purchase(db, settings, verifier, transaction_id)
