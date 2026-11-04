@@ -116,15 +116,29 @@ def test_recent_sending_reservation_is_left_alone(db, settings):
     assert delivery.status == "SENDING"
 
 
-def test_no_dispatch_from_other_environment(db, settings):
+def test_no_dispatch_from_other_environment_leaves_database_unchanged(db, settings):
+    cfg = sandbox(settings)
+    prepare(db, cfg, "txn_live_disabled", processed=True)
+    delivery = db.scalar(select(LicenseDelivery))
+    delivery.status = "SENDING"
+    delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=20)
+    db.commit()
+
+    disabled_live = cfg.model_copy(update={
+        "environment": "production",
+        "paddle_sandbox": False,
+        "licensing_provider": "paddle",
+        "paddle_live_processing_enabled": False,
+    })
     with pytest.raises(ValueError, match="not enabled for this environment"):
-        prepared_transaction_ids(db, settings)
+        prepared_transaction_ids(db, disabled_live)
     with pytest.raises(ValueError, match="not enabled for this environment"):
         dispatch_prepared_deliveries(
-            db,
-            settings.model_copy(update={"email_delivery": "nitrosend"}),
-            Verifier(), FakeNitrosend()
+            db, disabled_live, Verifier(), FakeNitrosend()
         )
+
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
 
 
 def test_simulator_and_pending_event_do_not_qualify(db, settings):
