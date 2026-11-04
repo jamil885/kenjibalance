@@ -2,7 +2,6 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import select
 
 from app.models.license import License
 from app.models.webhook_event import WebhookEvent
