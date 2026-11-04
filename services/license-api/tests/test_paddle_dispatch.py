@@ -82,7 +82,7 @@ def test_failed_email_is_not_retried(db, settings):
     assert len(sender.calls) == 1
 
 
-def test_stale_sending_reservation_moves_to_review_without_retry(db, settings):
+def test_stale_sending_reservation_is_read_only_until_explicit_dispatch(db, settings):
     cfg = sandbox(settings)
     prepare(db, cfg, "txn_stale", processed=True)
     delivery = db.scalar(select(LicenseDelivery))
@@ -90,12 +90,16 @@ def test_stale_sending_reservation_moves_to_review_without_retry(db, settings):
     delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=20)
     db.commit()
 
-    # Queue inspection performs stale reconciliation before selecting PREPARED.
+    # Queue inspection is used by preview and must never mutate delivery state.
     assert prepared_transaction_ids(db, cfg) == []
     db.refresh(delivery)
-    assert delivery.status == "REVIEW_REQUIRED"
+    assert delivery.status == "SENDING"
+
+    # The explicit dispatch path performs stale reconciliation, without retry.
     sender = FakeNitrosend()
     assert dispatch_prepared_deliveries(db, cfg, Verifier(), sender) == 0
+    db.refresh(delivery)
+    assert delivery.status == "REVIEW_REQUIRED"
     assert sender.calls == []
 
 
