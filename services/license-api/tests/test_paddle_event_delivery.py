@@ -62,14 +62,31 @@ def test_verified_event_is_prepared_once_and_no_email_sent(db, settings):
     assert process_queued_purchase_deliveries(db, cfg, verifier) == 0
 
 
-def test_refund_leaves_event_unprocessed_and_no_license(db, settings):
+def test_refund_leaves_event_retryable_and_does_not_block_later_purchase(db, settings):
     cfg = sandbox(settings)
-    row = event(db, "evt_pipeline_delivery_2", "txn_pipeline_delivery_2")
-    with pytest.raises(ValueError, match="refund"):
-        process_queued_purchase_deliveries(db, cfg, FakeVerifier(refunded=True))
-    db.refresh(row)
-    assert row.status == "RECEIVED"
-    assert db.scalars(select(License)).all() == []
+    refunded = event(db, "evt_pipeline_delivery_2", "txn_pipeline_delivery_2")
+    valid = event(db, "evt_pipeline_delivery_3", "txn_pipeline_delivery_3")
+
+    class SelectiveVerifier(FakeVerifier):
+        failed_transactions = {"txn_pipeline_delivery_2"}
+
+        def verify_no_refund(self, transaction_id):
+            if transaction_id in self.failed_transactions:
+                raise ValueError("refund detected")
+
+    verifier = SelectiveVerifier()
+    assert process_queued_purchase_deliveries(db, cfg, verifier) == 1
+    db.refresh(refunded)
+    db.refresh(valid)
+    assert refunded.status == "RECEIVED"
+    assert valid.status == "PROCESSED"
+    assert len(db.scalars(select(License)).all()) == 1
+
+    verifier.failed_transactions.clear()
+    assert process_queued_purchase_deliveries(db, cfg, verifier) == 1
+    db.refresh(refunded)
+    assert refunded.status == "PROCESSED"
+    assert len(db.scalars(select(License)).all()) == 2
 
 
 def test_simulated_event_cannot_issue_license(db, settings):
