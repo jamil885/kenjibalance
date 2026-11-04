@@ -1,6 +1,10 @@
+from datetime import UTC, datetime, timedelta
+
 from cryptography.fernet import Fernet
 import pytest
+from sqlalchemy import select
 
+from app.models.license_delivery import LicenseDelivery
 from app.services.paddle_delivery import register_paddle_delivery
 from app.services.paddle_issuance import create_pending_paddle_license
 from app.services.paddle_send import send_prepared_paddle_license
@@ -58,6 +62,8 @@ def test_send_once_and_repeat_does_not_send_again(db, settings):
     ) == ("SENT", True)
     assert resend.calls[0][0]["to"] == ["buyer@example.com"]
     assert raw_key in resend.calls[0][0]["html"]
+    db.refresh(delivery)
+    assert delivery.sending_started_at is not None
     assert send_prepared_paddle_license(
         db, cfg, Verifier(), resend, "txn_delivery_send"
     ) == ("SENT", False)
@@ -71,6 +77,7 @@ def test_unknown_send_result_requires_review_not_retry(db, settings):
         send_prepared_paddle_license(db, cfg, Verifier(), resend, "txn_delivery_send")
     db.refresh(delivery)
     assert delivery.status == "REVIEW_REQUIRED"
+    assert delivery.sending_started_at is not None
     with pytest.raises(ValueError, match="manual review"):
         send_prepared_paddle_license(db, cfg, Verifier(), resend, "txn_delivery_send")
     assert len(resend.calls) == 1
