@@ -61,6 +61,10 @@ def dispatch_prepared_deliveries(
     Existing send coordinator moves SENDING to REVIEW_REQUIRED on failures.
     It never blindly retries a potentially accepted message.
     """
+    # Validate every gate before performing any database mutation.
+    require_paddle_purchase_environment(settings)
+    if not 1 <= limit <= 100:
+        raise ValueError("invalid dispatch limit")
     if settings.email_delivery != "nitrosend":
         raise ValueError("Nitrosend must be configured for Paddle dispatch")
     # Reconcile abandoned reservations only in this explicit send path.
