@@ -9,6 +9,25 @@ from sqlalchemy.engine import make_url
 from app.config import Settings
 
 
+def check_live_database_identity(settings: Settings) -> None:
+    """Pin Live to the expected database and, for generic names, exact Neon host."""
+    url = make_url(settings.database_url)
+    host = (url.host or "").lower()
+    name = settings.paddle_live_database_name
+    expected_host = (settings.paddle_live_database_host or "").strip().lower()
+
+    if not url.drivername.startswith("postgresql"):
+        raise ValueError("Live database driver is not PostgreSQL")
+    if not host.endswith(".neon.tech"):
+        raise ValueError("Live database hostname is not a Neon endpoint")
+    if url.database != name:
+        raise ValueError("Live database name does not match configured identity")
+    if name != "kenjibalance_paddle_prod" and not expected_host:
+        raise ValueError("Live database requires an explicitly pinned Neon hostname")
+    if expected_host and (not expected_host.endswith(".neon.tech") or host != expected_host):
+        raise ValueError("Live database hostname does not match configured identity")
+
+
 def require_paddle_purchase_environment(settings: Settings) -> None:
     if settings.environment == "development" and settings.paddle_sandbox:
         return
@@ -21,14 +40,7 @@ def require_paddle_purchase_environment(settings: Settings) -> None:
     ):
         raise ValueError("Paddle purchase processing is not enabled for this environment")
 
-    url = make_url(settings.database_url)
-    host = (url.host or "").lower()
-    if (
-        not url.drivername.startswith("postgresql")
-        or url.database != "kenjibalance_paddle_prod"
-        or not host.endswith(".neon.tech")
-    ):
-        raise ValueError("Paddle Live requires its dedicated Neon production database")
+    check_live_database_identity(settings)
 
     if not settings.paddle_api_key or not settings.paddle_api_key.startswith("pdl_live_apikey_"):
         raise ValueError("Paddle Live API credentials required")
@@ -65,18 +77,10 @@ def check_adjustment_preview_settings(settings: Settings) -> None:
         from app.services.paddle_event_cli import check_sandbox_settings
         check_sandbox_settings(settings)
         return
-    url = make_url(settings.database_url)
-    # Report only the failed condition. Never log the URL, host, username,
-    # password or any other connection details.
     if settings.environment != "production":
         raise ValueError("preview environment is not production")
     if settings.licensing_provider != "paddle":
         raise ValueError("preview licensing provider is not paddle")
     if settings.paddle_sandbox:
         raise ValueError("preview sandbox flag is enabled")
-    if not url.drivername.startswith("postgresql"):
-        raise ValueError("preview database driver is not PostgreSQL")
-    if url.database != "kenjibalance_paddle_prod":
-        raise ValueError("preview database name does not match isolated production database")
-    if not (url.host or "").lower().endswith(".neon.tech"):
-        raise ValueError("preview database hostname is not a Neon endpoint")
+    check_live_database_identity(settings)
