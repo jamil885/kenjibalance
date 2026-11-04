@@ -12,7 +12,10 @@ from app.models.license import License
 from app.models.license_delivery import LicenseDelivery
 from app.models.webhook_event import WebhookEvent
 from app.services.nitrosend_license import NitrosendLicenseClient
-from app.services.paddle_send import send_prepared_paddle_license
+from app.services.paddle_send import (
+    review_stale_paddle_deliveries,
+    send_prepared_paddle_license,
+)
 from app.services.paddle_verification import PaddleVerificationClient
 
 
@@ -20,6 +23,8 @@ def prepared_transaction_ids(db: Session, settings: Settings, limit: int = 20) -
     require_paddle_purchase_environment(settings)
     if not 1 <= limit <= 100:
         raise ValueError("invalid dispatch limit")
+    # Reconcile abandoned reservations before reporting the dispatchable queue.
+    review_stale_paddle_deliveries(db)
     return list(db.scalars(
         select(License.provider_order_id)
         .join(LicenseDelivery, LicenseDelivery.license_id == License.id)
