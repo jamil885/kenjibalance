@@ -66,5 +66,17 @@ def check_adjustment_preview_settings(settings: Settings) -> None:
         check_sandbox_settings(settings)
         return
     url = make_url(settings.database_url)
-    if not (settings.environment == "production" and settings.licensing_provider == "paddle" and not settings.paddle_sandbox and url.drivername.startswith("postgresql") and url.database == "kenjibalance_paddle_prod" and (url.host or "").lower().endswith(".neon.tech")):
-        raise ValueError("Paddle adjustment preview requires isolated database")
+    # Report only the failed condition. Never log the URL, host, username,
+    # password or any other connection details.
+    if settings.environment != "production":
+        raise ValueError("preview environment is not production")
+    if settings.licensing_provider != "paddle":
+        raise ValueError("preview licensing provider is not paddle")
+    if settings.paddle_sandbox:
+        raise ValueError("preview sandbox flag is enabled")
+    if not url.drivername.startswith("postgresql"):
+        raise ValueError("preview database driver is not PostgreSQL")
+    if url.database != "kenjibalance_paddle_prod":
+        raise ValueError("preview database name does not match isolated production database")
+    if not (url.host or "").lower().endswith(".neon.tech"):
+        raise ValueError("preview database hostname is not a Neon endpoint")
