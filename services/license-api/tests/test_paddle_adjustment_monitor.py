@@ -1,7 +1,6 @@
 """Adjustment monitoring is read-only, aggregate and authenticated."""
 from datetime import UTC, datetime
 
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.models.webhook_event import WebhookEvent

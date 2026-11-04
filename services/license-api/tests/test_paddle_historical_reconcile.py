@@ -2,7 +2,6 @@ from datetime import UTC, datetime
 
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import select
 
 from app.models.license_delivery import LicenseDelivery
 from app.models.webhook_event import WebhookEvent

@@ -1,5 +1,4 @@
 import pytest
-from sqlalchemy.orm import Session
 
 from app.services.paddle_worker_watch import watch
 
