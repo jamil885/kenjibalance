@@ -116,7 +116,7 @@ def test_provider_api_failure_is_deferred_and_does_not_block_later_adjustment(db
     assert failed.status == "RECEIVED"
     assert later.status == "PROCESSED"
 
-    assert process_queued_paddle_adjustments(db, cfg, verifier) == 0
+    assert process_queued_paddle_adjustments(db, cfg, verifier) == 1
     db.refresh(failed)
     assert failed.status == "PROCESSED"
 
