@@ -1,4 +1,4 @@
-""""Bounded Sandbox-only dispatcher for already-prepared Paddle deliveries.
+"""Bounded Sandbox-only dispatcher for already-prepared Paddle deliveries.
 
 No automatic invocation. A later scheduler can call this function only after
 the full sandbox flow passes E2E tests; sending is always explicit.
@@ -76,4 +76,3 @@ def dispatch_prepared_deliveries(
             raise ValueError("unexpected Paddle license delivery status")
         sent += int(sent_now)
     return sent
-"
