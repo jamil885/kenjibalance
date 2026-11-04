@@ -1,6 +1,6 @@
 """Track Paddle email sending start and quarantine legacy in-flight rows.
 
-Revision ID: 0005_paddle_delivery_sending_started
+Revision ID: 0005_paddle_delivery_started
 Revises: 0004_license_deliveries
 """
 from collections.abc import Sequence
@@ -8,7 +8,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0005_paddle_delivery_sending_started"
+revision: str = "0005_paddle_delivery_started"
 down_revision: str | None = "0004_license_deliveries"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
