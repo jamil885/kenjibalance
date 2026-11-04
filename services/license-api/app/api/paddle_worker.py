@@ -1,5 +1,6 @@
 """Authenticated Sandbox worker endpoints; execution and delivery require separate opt-ins."""
 import hmac
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -20,6 +21,8 @@ from app.services.paddle_verification import PaddleVerificationError
 
 
 router = APIRouter(prefix="/v1/internal/paddle-worker", tags=["internal"], include_in_schema=False)
+
+logger = logging.getLogger(__name__)
 
 
 @router.post("/preview")
@@ -138,7 +141,8 @@ def preview_paddle_adjustments(
         raise HTTPException(status_code=401, detail="unauthorized")
     try:
         check_adjustment_preview_settings(settings)
-    except ValueError:
+    except ValueError as exc:
+        logger.warning("Paddle adjustment preview blocked: %s", exc)
         raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
     return {"status": "preview", **adjustment_queue_summary(db)}
 
