@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -80,6 +80,36 @@ def test_failed_email_is_not_retried(db, settings):
     assert delivery.status == "REVIEW_REQUIRED"
     assert dispatch_prepared_deliveries(db, cfg, Verifier(), sender) == 0
     assert len(sender.calls) == 1
+
+
+def test_stale_sending_reservation_moves_to_review_without_retry(db, settings):
+    cfg = sandbox(settings)
+    prepare(db, cfg, "txn_stale", processed=True)
+    delivery = db.scalar(select(LicenseDelivery))
+    delivery.status = "SENDING"
+    delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=20)
+    db.commit()
+
+    # Queue inspection performs stale reconciliation before selecting PREPARED.
+    assert prepared_transaction_ids(db, cfg) == []
+    db.refresh(delivery)
+    assert delivery.status == "REVIEW_REQUIRED"
+    sender = FakeNitrosend()
+    assert dispatch_prepared_deliveries(db, cfg, Verifier(), sender) == 0
+    assert sender.calls == []
+
+
+def test_recent_sending_reservation_is_left_alone(db, settings):
+    cfg = sandbox(settings)
+    prepare(db, cfg, "txn_recent_sending", processed=True)
+    delivery = db.scalar(select(LicenseDelivery))
+    delivery.status = "SENDING"
+    delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=2)
+    db.commit()
+
+    assert prepared_transaction_ids(db, cfg) == []
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
 
 
 def test_no_dispatch_from_other_environment(db, settings):
