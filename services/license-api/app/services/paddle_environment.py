@@ -57,3 +57,14 @@ def check_worker_settings(settings: Settings) -> None:
         check_sandbox_settings(settings)
         return
     require_paddle_purchase_environment(settings)
+
+
+def check_adjustment_preview_settings(settings: Settings) -> None:
+    """Allow authenticated read-only queue counts with processing disabled."""
+    if settings.environment == "development" and settings.paddle_sandbox:
+        from app.services.paddle_event_cli import check_sandbox_settings
+        check_sandbox_settings(settings)
+        return
+    url = make_url(settings.database_url)
+    if not (settings.environment == "production" and settings.licensing_provider == "paddle" and not settings.paddle_sandbox and url.drivername.startswith("postgresql") and url.database == "kenjibalance_paddle_prod" and (url.host or "").lower().endswith(".neon.tech")):
+        raise ValueError("Paddle adjustment preview requires isolated database")
