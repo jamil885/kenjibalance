@@ -67,9 +67,12 @@ def test_queue_leaves_unknown_price_unprocessed(db, settings, monkeypatch):
         queue, "apply_verified_extra_device",
         lambda *args: pytest.fail("Unknown purchase must never add a device"),
     )
-    with pytest.raises(ValueError, match="unrecognized"):
-        queue.process_queued_purchase_deliveries(db, cfg, Verifier("invalid"))
-    db.rollback()
+
+    processed = queue.process_queued_purchase_deliveries(
+        db, cfg, Verifier("invalid")
+    )
+
+    assert processed == 0
     db.refresh(event)
     assert event.status == "RECEIVED"
 
