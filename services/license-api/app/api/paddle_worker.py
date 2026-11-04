@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.services.paddle_auto_worker import run_once
 from app.services.paddle_dispatch import dispatch_prepared_deliveries, prepared_transaction_ids
 from app.services.nitrosend_license import NitrosendLicenseClient
-from app.services.paddle_environment import check_worker_settings
+from app.services.paddle_environment import check_worker_settings, check_adjustment_preview_settings
 from app.services.paddle_verification import PaddleVerificationClient
 from app.services.paddle_worker_lock import exclusive_paddle_worker
 from app.services.paddle_refund_worker import process_queued_paddle_adjustments
@@ -137,7 +137,7 @@ def preview_paddle_adjustments(
     if not configured or not x_worker_token or not hmac.compare_digest(x_worker_token, configured):
         raise HTTPException(status_code=401, detail="unauthorized")
     try:
-        check_worker_settings(settings)
+        check_adjustment_preview_settings(settings)
     except ValueError:
         raise HTTPException(status_code=503, detail="Paddle worker unavailable") from None
     return {"status": "preview", **adjustment_queue_summary(db)}
