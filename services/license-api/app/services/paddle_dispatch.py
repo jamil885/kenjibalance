@@ -1,4 +1,4 @@
-"""Bounded Sandbox-only dispatcher for already-prepared Paddle deliveries.
+""""Bounded Sandbox-only dispatcher for already-prepared Paddle deliveries.
 
 No automatic invocation. A later scheduler can call this function only after
 the full sandbox flow passes E2E tests; sending is always explicit.
@@ -20,11 +20,10 @@ from app.services.paddle_verification import PaddleVerificationClient
 
 
 def prepared_transaction_ids(db: Session, settings: Settings, limit: int = 20) -> list[str]:
+    """Read-only listing of eligible prepared transactions."""
     require_paddle_purchase_environment(settings)
     if not 1 <= limit <= 100:
         raise ValueError("invalid dispatch limit")
-    # Reconcile abandoned reservations before reporting the dispatchable queue.
-    review_stale_paddle_deliveries(db)
     return list(db.scalars(
         select(License.provider_order_id)
         .join(LicenseDelivery, LicenseDelivery.license_id == License.id)
@@ -64,6 +63,9 @@ def dispatch_prepared_deliveries(
     """
     if settings.email_delivery != "nitrosend":
         raise ValueError("Nitrosend must be configured for Paddle dispatch")
+    # Reconcile abandoned reservations only in this explicit send path.
+    # Queue inspection and worker preview remain strictly read-only.
+    review_stale_paddle_deliveries(db)
     transaction_ids = prepared_transaction_ids(db, settings, limit)
     sent = 0
     for transaction_id in transaction_ids:
@@ -74,3 +76,4 @@ def dispatch_prepared_deliveries(
             raise ValueError("unexpected Paddle license delivery status")
         sent += int(sent_now)
     return sent
+"
