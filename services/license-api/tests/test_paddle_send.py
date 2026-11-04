@@ -1,9 +1,7 @@
 from cryptography.fernet import Fernet
 
 import pytest
-from sqlalchemy import select
 
-from app.models.license_delivery import LicenseDelivery
 from app.services.paddle_delivery import register_paddle_delivery
 from app.services.paddle_issuance import create_pending_paddle_license
 from app.services.paddle_send import send_prepared_paddle_license
