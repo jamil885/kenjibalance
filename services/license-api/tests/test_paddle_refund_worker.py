@@ -92,20 +92,33 @@ def test_pending_adjustment_does_not_block_newer_approved_refund(db, settings):
     assert license_row.status == "REFUNDED"
 
 
-def test_provider_api_failure_remains_retryable(db, settings):
+def test_provider_api_failure_is_deferred_and_does_not_block_later_adjustment(db, settings):
     cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
     license_row = add_license(db)
-    event = add_adjustment(db)
-    class Down:
+    failed = add_adjustment(db, event_id="evt_provider_down")
+    later = add_adjustment(db, event_id="evt_provider_recovered")
+
+    class FailsOnce:
+        def __init__(self):
+            self.calls = 0
+
         def verify_full_adverse_adjustment(self, txn):
-            raise PaddleVerificationError("Paddle unavailable")
-    with pytest.raises(PaddleVerificationError):
-        process_queued_paddle_adjustments(db, cfg, Down())
-    db.rollback()
+            self.calls += 1
+            if self.calls == 1:
+                raise PaddleVerificationError("Paddle unavailable")
+
+    verifier = FailsOnce()
+    assert process_queued_paddle_adjustments(db, cfg, verifier) == 1
     db.refresh(license_row)
-    db.refresh(event)
-    assert license_row.status == "ACTIVE"
-    assert event.status == "RECEIVED"
+    db.refresh(failed)
+    db.refresh(later)
+    assert license_row.status == "REFUNDED"
+    assert failed.status == "RECEIVED"
+    assert later.status == "PROCESSED"
+
+    assert process_queued_paddle_adjustments(db, cfg, verifier) == 0
+    db.refresh(failed)
+    assert failed.status == "PROCESSED"
 
 def test_simulator_adjustment_is_ignored(db, settings):
     cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
