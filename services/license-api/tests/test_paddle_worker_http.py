@@ -484,3 +484,37 @@ def test_live_adjustment_preview_rejects_wrong_environment(client, overrides):
         headers={"X-Worker-Token": cfg.paddle_worker_http_secret},
     )
     assert response.status_code == 503
+
+
+def test_live_generic_database_preview_requires_matching_pinned_host(client, monkeypatch):
+    from app.api import paddle_worker
+
+    http, cfg = client
+    configured = cfg.model_copy(update={
+        "environment": "production",
+        "licensing_provider": "paddle",
+        "paddle_sandbox": False,
+        "database_url": "postgresql+psycopg://user:password@ep-live-unique.neon.tech/neondb",
+        "paddle_live_database_name": "neondb",
+        "paddle_live_database_host": "ep-live-unique.neon.tech",
+        "paddle_live_processing_enabled": False,
+    })
+    app.dependency_overrides[get_settings] = lambda: configured
+    monkeypatch.setattr(paddle_worker, "adjustment_queue_summary", lambda db: {
+        "queued": 0, "review_required": 0, "processed": 0,
+    })
+    headers = {"X-Worker-Token": cfg.paddle_worker_http_secret}
+    path = "/v1/internal/paddle-worker/adjustments/preview"
+    assert http.post(path, headers=headers).status_code == 200
+    assert http.post("/v1/internal/paddle-worker/execute", headers=headers).status_code == 503
+    assert http.post("/v1/internal/paddle-worker/deliver", headers=headers).status_code == 503
+    assert http.post("/v1/internal/paddle-worker/adjustments", headers=headers).status_code == 503
+
+    for overrides in (
+        {"paddle_live_database_host": None},
+        {"paddle_live_database_host": "ep-other.neon.tech"},
+        {"paddle_live_database_name": "other_database"},
+        {"database_url": "postgresql+psycopg://user:password@ep-sandbox.neon.tech/neondb"},
+    ):
+        app.dependency_overrides[get_settings] = lambda overrides=overrides: configured.model_copy(update=overrides)
+        assert http.post(path, headers=headers).status_code == 503
