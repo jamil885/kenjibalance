@@ -1,4 +1,4 @@
-"""Hold a PostgreSQL session advisory lock on a *direct* Neon connection.
+"""Hold a PostgreSQL session advisory lock on a direct Neon connection.
 
 Neon's pooled endpoint uses transaction pooling. Session advisory locks can
 be acquired and released on different server backends there, so the mutex
@@ -14,24 +14,51 @@ from sqlalchemy.pool import NullPool
 from app.config import get_settings
 
 WORKER_LOCK_ID = 4926332107791064
+SANDBOX_DATABASE_NAME = "kenjibalance_paddle_test"
+DEFAULT_LIVE_DATABASE_NAME = "kenjibalance_paddle_prod"
 
 
-def direct_lock_url(database_url: str, *, live: bool = False):
+def direct_lock_url(
+    database_url: str,
+    *,
+    live: bool = False,
+    live_database_name: str = DEFAULT_LIVE_DATABASE_NAME,
+    live_database_host: str | None = None,
+):
+    """Return a direct Neon URL after validating the configured environment.
+
+    Sandbox retains its fixed isolated database identity and may normalize a
+    Neon pooler hostname to its direct endpoint. Live uses the configured
+    database identity and, for non-default database names, requires the exact
+    Neon hostname to be pinned. Live pooler URLs are rejected, never rewritten.
+    """
     url = make_url(database_url)
     host = (url.host or "").lower()
     if not url.drivername.startswith("postgresql"):
         raise ValueError("PostgreSQL is required for worker locking")
-    required_db = "kenjibalance_paddle_prod" if live else "kenjibalance_paddle_test"
+
+    required_db = live_database_name if live else SANDBOX_DATABASE_NAME
     if url.database != required_db:
         raise ValueError("Worker lock requires isolated Paddle environment database")
     if not host.endswith(".neon.tech"):
-        raise ValueError("Worker lock requires Neon Sandbox")
-    # Neon pooler hostname: ep-abc-pooler.region.aws.neon.tech.
-    # The direct endpoint for the same compute is ep-abc.region.aws.neon.tech.
-    if "-pooler." in host:
-        host = host.replace("-pooler.", ".", 1)
-    if "-pooler" in host:
-        raise ValueError("Refusing pooled PostgreSQL advisory lock connection")
+        raise ValueError("Worker lock requires Neon")
+
+    if live:
+        expected_host = (live_database_host or "").strip().lower()
+        if required_db != DEFAULT_LIVE_DATABASE_NAME and not expected_host:
+            raise ValueError("Live worker lock requires a pinned Neon hostname")
+        if expected_host and host != expected_host:
+            raise ValueError("Live worker lock hostname does not match configured identity")
+        if "-pooler" in host:
+            raise ValueError("Refusing pooled PostgreSQL advisory lock connection")
+    else:
+        # Sandbox may be configured with Neon’s pooled URL; session locks
+        # must instead use the matching direct endpoint.
+        if "-pooler." in host:
+            host = host.replace("-pooler.", ".", 1)
+        if "-pooler" in host:
+            raise ValueError("Refusing pooled PostgreSQL advisory lock connection")
+
     return url.set(host=host)
 
 
@@ -39,7 +66,14 @@ def direct_lock_url(database_url: str, *, live: bool = False):
 def exclusive_paddle_worker():
     settings = get_settings()
     live = settings.environment == "production" and not settings.paddle_sandbox
-    url = direct_lock_url(settings.database_url, live=live)
+    url = direct_lock_url(
+        settings.database_url,
+        live=live,
+        live_database_name=getattr(
+            settings, "paddle_live_database_name", DEFAULT_LIVE_DATABASE_NAME
+        ),
+        live_database_host=getattr(settings, "paddle_live_database_host", None),
+    )
     # NullPool + a dedicated direct connection ensure a stable backend PID
     # across separate lock/unlock SQL statements. AUTOCOMMIT avoids an idle
     # transaction while external payment checks are running.
