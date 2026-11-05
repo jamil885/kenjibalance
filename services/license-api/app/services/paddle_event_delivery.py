@@ -60,12 +60,16 @@ def process_queued_purchase_deliveries(
             db.commit()
             continue
         transaction_id = event.transaction_id
+        if not event.dedupe_key.startswith("evt_"):
+            event.status = "REVIEW_REQUIRED"
+            event.processed_at = utcnow()
+            db.commit()
+            logger.error("Paddle purchase event has unexpected ID; held for review: %s", event.id)
+            continue
         # This verifies the transaction and all adjustments with Paddle itself.
         # Prior stages may already be committed when a later stage fails.
         # The idempotent pipeline makes a subsequent authorized retry safe.
         try:
-            if not event.dedupe_key.startswith("evt_"):
-                raise ValueError("unexpected Paddle event ID")
             purchase_kind = verifier.purchase_kind(transaction_id)
             if purchase_kind == "main":
                 prepare_verified_purchase(db, settings, verifier, transaction_id)
