@@ -101,3 +101,19 @@ def test_simulated_event_cannot_issue_license(db, settings):
 def test_live_environment_refused(db, settings):
     with pytest.raises(ValueError, match="not enabled for this environment"):
         process_queued_purchase_deliveries(db, settings, FakeVerifier())
+
+
+
+def test_unexpected_event_id_is_held_and_does_not_block_later_purchase(db, settings):
+    cfg = sandbox(settings)
+    unexpected = event(db, "bad_event_id", "txn_unexpected_event")
+    valid = event(db, "evt_valid_after_unexpected", "txn_valid_after_unexpected")
+    verifier = FakeVerifier()
+
+    assert process_queued_purchase_deliveries(db, cfg, verifier) == 1
+    db.refresh(unexpected)
+    db.refresh(valid)
+    assert unexpected.status == "REVIEW_REQUIRED"
+    assert unexpected.processed_at is not None
+    assert valid.status == "PROCESSED"
+    assert verifier.verified == ["txn_valid_after_unexpected"]
