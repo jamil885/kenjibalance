@@ -149,3 +149,22 @@ def test_unknown_refund_is_held_and_does_not_block_known_refund(db, settings):
     assert approved.status == "PROCESSED"
     assert known.status == "REFUNDED"
     assert process_queued_paddle_adjustments(db, cfg, Verifier(True)) == 0
+
+
+
+def test_unexpected_event_id_is_held_and_does_not_block_later_adjustment(db, settings):
+    cfg = settings.model_copy(update={"environment": "development", "paddle_sandbox": True})
+    license_row = add_license(db)
+    unexpected = add_adjustment(db, event_id="bad_event_id")
+    valid = add_adjustment(db, event_id="evt_valid_after_unexpected")
+    verifier = Verifier(True)
+
+    assert process_queued_paddle_adjustments(db, cfg, verifier) == 1
+    db.refresh(unexpected)
+    db.refresh(valid)
+    db.refresh(license_row)
+    assert unexpected.status == "REVIEW_REQUIRED"
+    assert unexpected.processed_at is not None
+    assert valid.status == "PROCESSED"
+    assert license_row.status == "REFUNDED"
+    assert verifier.calls == ["txn_refund_worker"]
