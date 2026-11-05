@@ -46,7 +46,11 @@ def process_queued_paddle_adjustments(
             db.commit()
             continue
         if not event.dedupe_key.startswith("evt_"):
-            raise ValueError("unexpected Paddle event ID")
+            event.status = "REVIEW_REQUIRED"
+            event.processed_at = utcnow()
+            db.commit()
+            logger.error("Paddle adjustment event has unexpected ID; held for review: %s", event.id)
+            continue
         # The stored webhook carries only a transaction link. Revalidate all
         # financial facts independently against Paddle before changing access.
         try:
