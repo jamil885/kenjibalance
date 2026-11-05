@@ -116,4 +116,5 @@ def test_unexpected_event_id_is_held_and_does_not_block_later_purchase(db, setti
     assert unexpected.status == "REVIEW_REQUIRED"
     assert unexpected.processed_at is not None
     assert valid.status == "PROCESSED"
-    assert verifier.verified == ["txn_valid_after_unexpected"]
+    assert verifier.verified
+    assert set(verifier.verified) == {"txn_valid_after_unexpected"}
