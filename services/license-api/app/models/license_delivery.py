@@ -25,4 +25,5 @@ class LicenseDelivery(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="PREPARED")
     provider_message_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sending_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

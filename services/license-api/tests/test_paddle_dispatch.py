@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -82,15 +82,63 @@ def test_failed_email_is_not_retried(db, settings):
     assert len(sender.calls) == 1
 
 
-def test_no_dispatch_from_other_environment(db, settings):
+def test_stale_sending_reservation_is_read_only_until_explicit_dispatch(db, settings):
+    cfg = sandbox(settings)
+    prepare(db, cfg, "txn_stale", processed=True)
+    delivery = db.scalar(select(LicenseDelivery))
+    delivery.status = "SENDING"
+    delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=20)
+    db.commit()
+
+    # Queue inspection is used by preview and must never mutate delivery state.
+    assert prepared_transaction_ids(db, cfg) == []
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
+
+    # The explicit dispatch path performs stale reconciliation, without retry.
+    sender = FakeNitrosend()
+    assert dispatch_prepared_deliveries(db, cfg, Verifier(), sender) == 0
+    db.refresh(delivery)
+    assert delivery.status == "REVIEW_REQUIRED"
+    assert sender.calls == []
+
+
+def test_recent_sending_reservation_is_left_alone(db, settings):
+    cfg = sandbox(settings)
+    prepare(db, cfg, "txn_recent_sending", processed=True)
+    delivery = db.scalar(select(LicenseDelivery))
+    delivery.status = "SENDING"
+    delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=2)
+    db.commit()
+
+    assert prepared_transaction_ids(db, cfg) == []
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
+
+
+def test_no_dispatch_from_other_environment_leaves_database_unchanged(db, settings):
+    cfg = sandbox(settings)
+    prepare(db, cfg, "txn_live_disabled", processed=True)
+    delivery = db.scalar(select(LicenseDelivery))
+    delivery.status = "SENDING"
+    delivery.sending_started_at = datetime.now(UTC) - timedelta(minutes=20)
+    db.commit()
+
+    disabled_live = cfg.model_copy(update={
+        "environment": "production",
+        "paddle_sandbox": False,
+        "licensing_provider": "paddle",
+        "paddle_live_processing_enabled": False,
+    })
     with pytest.raises(ValueError, match="not enabled for this environment"):
-        prepared_transaction_ids(db, settings)
+        prepared_transaction_ids(db, disabled_live)
     with pytest.raises(ValueError, match="not enabled for this environment"):
         dispatch_prepared_deliveries(
-            db,
-            settings.model_copy(update={"email_delivery": "nitrosend"}),
-            Verifier(), FakeNitrosend()
+            db, disabled_live, Verifier(), FakeNitrosend()
         )
+
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
 
 
 def test_simulator_and_pending_event_do_not_qualify(db, settings):

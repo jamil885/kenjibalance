@@ -12,11 +12,15 @@ from app.models.license import License
 from app.models.license_delivery import LicenseDelivery
 from app.models.webhook_event import WebhookEvent
 from app.services.nitrosend_license import NitrosendLicenseClient
-from app.services.paddle_send import send_prepared_paddle_license
+from app.services.paddle_send import (
+    review_stale_paddle_deliveries,
+    send_prepared_paddle_license,
+)
 from app.services.paddle_verification import PaddleVerificationClient
 
 
 def prepared_transaction_ids(db: Session, settings: Settings, limit: int = 20) -> list[str]:
+    """Read-only listing of eligible prepared transactions."""
     require_paddle_purchase_environment(settings)
     if not 1 <= limit <= 100:
         raise ValueError("invalid dispatch limit")
@@ -57,8 +61,15 @@ def dispatch_prepared_deliveries(
     Existing send coordinator moves SENDING to REVIEW_REQUIRED on failures.
     It never blindly retries a potentially accepted message.
     """
+    # Validate every gate before performing any database mutation.
+    require_paddle_purchase_environment(settings)
+    if not 1 <= limit <= 100:
+        raise ValueError("invalid dispatch limit")
     if settings.email_delivery != "nitrosend":
         raise ValueError("Nitrosend must be configured for Paddle dispatch")
+    # Reconcile abandoned reservations only in this explicit send path.
+    # Queue inspection and worker preview remain strictly read-only.
+    review_stale_paddle_deliveries(db)
     transaction_ids = prepared_transaction_ids(db, settings, limit)
     sent = 0
     for transaction_id in transaction_ids:

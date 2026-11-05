@@ -101,7 +101,7 @@ def register_paddle_delivery(
     db.add(row)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as err:
         db.rollback()
         existing = db.scalar(select(LicenseDelivery).where(
             LicenseDelivery.license_id == license_id
@@ -109,6 +109,6 @@ def register_paddle_delivery(
         if existing is None:
             raise
         if existing.recipient_hash != email_hash(settings.email_hash_pepper, preview.recipient):
-            raise ValueError("saved delivery recipient does not match Paddle")
+            raise ValueError("saved delivery recipient does not match Paddle") from err
         return existing, False
     return row, True
