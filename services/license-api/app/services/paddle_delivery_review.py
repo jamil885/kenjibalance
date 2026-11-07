@@ -85,6 +85,9 @@ def main() -> None:
                         help="Explicitly attest Nitrosend confirms this exact message was accepted")
     args = parser.parse_args()
 
+    if args.execute and not args.confirm_sent:
+        parser.error("--execute also requires --confirm-sent")
+
     settings = get_settings()
     if settings.environment == "production" or not settings.paddle_sandbox:
         raise RuntimeError("manual delivery review CLI is restricted to Paddle Sandbox")
@@ -100,8 +103,6 @@ def main() -> None:
             reviewed_by=args.operator,
             execute=args.execute and args.confirm_sent,
         )
-    if args.execute and not args.confirm_sent:
-        raise RuntimeError("--execute also requires --confirm-sent")
     print("Delivery review:", status)
     print("Email sent by this command: NO")
     print("Automatic retry performed: NO")
