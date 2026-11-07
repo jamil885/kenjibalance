@@ -1,10 +1,15 @@
+from datetime import UTC, datetime, timedelta
+
 from cryptography.fernet import Fernet
 
 import pytest
 
 from app.services.paddle_delivery import register_paddle_delivery
 from app.services.paddle_issuance import create_pending_paddle_license
-from app.services.paddle_send import send_prepared_paddle_license
+from app.services.paddle_send import (
+    review_stale_paddle_deliveries,
+    send_prepared_paddle_license,
+)
 
 
 class Verifier:
@@ -93,3 +98,74 @@ def test_production_cannot_use_manual_delivery(db, settings):
     cfg = cfg.model_copy(update={"environment": "production"})
     with pytest.raises(ValueError, match="not enabled for this environment"):
         send_prepared_paddle_license(db, cfg, Verifier(), FakeResend(), "txn_delivery_send")
+
+
+def test_stale_sending_delivery_moves_to_review_required(db, settings):
+    cfg, row, raw_key, delivery = setup(db, settings)
+    now = datetime.now(UTC)
+    delivery.status = "SENDING"
+    delivery.sending_started_at = now - timedelta(minutes=20)
+    db.commit()
+
+    assert review_stale_paddle_deliveries(db, now=now) == 1
+
+    db.refresh(delivery)
+    assert delivery.status == "REVIEW_REQUIRED"
+
+
+def test_recent_sending_delivery_is_not_changed(db, settings):
+    cfg, row, raw_key, delivery = setup(db, settings)
+    now = datetime.now(UTC)
+    delivery.status = "SENDING"
+    delivery.sending_started_at = now - timedelta(minutes=2)
+    db.commit()
+
+    assert review_stale_paddle_deliveries(db, now=now) == 0
+
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
+
+
+def test_sending_delivery_without_start_time_is_not_changed(db, settings):
+    cfg, row, raw_key, delivery = setup(db, settings)
+    delivery.status = "SENDING"
+    delivery.sending_started_at = None
+    db.commit()
+
+    assert review_stale_paddle_deliveries(db) == 0
+
+    db.refresh(delivery)
+    assert delivery.status == "SENDING"
+
+
+def test_stale_delivery_review_respects_batch_limit(db, settings):
+    cfg, row, raw_key, delivery = setup(db, settings)
+    now = datetime.now(UTC)
+
+    deliveries = [delivery]
+    for index in range(2):
+        license_row, _ = create_pending_paddle_license(
+            db,
+            transaction_id=f"txn_stale_batch_{index}",
+            email="buyer@example.com",
+            email_pepper=cfg.email_hash_pepper,
+            license_pepper=cfg.license_key_pepper,
+            encryption_key=cfg.license_encryption_key,
+        )
+        license_row.status = "ACTIVE"
+        db.commit()
+        item, _ = register_paddle_delivery(
+            db, cfg, Verifier(), f"txn_stale_batch_{index}"
+        )
+        deliveries.append(item)
+
+    for item in deliveries:
+        item.status = "SENDING"
+        item.sending_started_at = now - timedelta(minutes=20)
+    db.commit()
+
+    assert review_stale_paddle_deliveries(db, now=now, limit=2) == 2
+
+    statuses = [db.get(type(item), item.id).status for item in deliveries]
+    assert statuses.count("REVIEW_REQUIRED") == 2
+    assert statuses.count("SENDING") == 1
