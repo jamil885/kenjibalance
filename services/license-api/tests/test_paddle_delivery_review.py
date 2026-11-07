@@ -39,6 +39,25 @@ def prepare_review_delivery(db, settings):
     return delivery
 
 
+def allow_isolated_sandbox_execution(monkeypatch, settings):
+    # The DB fixture is SQLite; the guard validates the configured target URL,
+    # while the ORM operations continue to use the isolated test fixture.
+    cfg = settings.model_copy(update={
+        "environment": "development",
+        "paddle_sandbox": True,
+        "database_url": (
+            "postgresql+psycopg://kenji:kenji@127.0.0.1:5432/"
+            "kenjibalance_paddle_test"
+        ),
+        "licensing_provider": "paddle",
+        "email_delivery": "nitrosend",
+    })
+    monkeypatch.setattr(
+        "app.services.paddle_delivery_review.get_settings",
+        lambda: cfg,
+    )
+
+
 def test_delivery_review_is_read_only_without_execute(db, settings):
     delivery = prepare_review_delivery(db, settings)
     result = resolve_confirmed_nitrosend_delivery(
@@ -54,7 +73,8 @@ def test_delivery_review_is_read_only_without_execute(db, settings):
     assert delivery.reviewed_at is None
 
 
-def test_delivery_review_marks_sent_with_audit_evidence(db, settings):
+def test_delivery_review_marks_sent_with_audit_evidence(db, settings, monkeypatch):
+    allow_isolated_sandbox_execution(monkeypatch, settings)
     delivery = prepare_review_delivery(db, settings)
     result = resolve_confirmed_nitrosend_delivery(
         db, str(delivery.id),
@@ -74,7 +94,36 @@ def test_delivery_review_marks_sent_with_audit_evidence(db, settings):
     assert delivery.review_outcome == "CONFIRMED_SENT"
 
 
-def test_delivery_review_never_requeues_or_resends(db, settings):
+def test_delivery_review_rejects_execution_outside_sandbox(db, settings, monkeypatch):
+    delivery = prepare_review_delivery(db, settings)
+    unsafe_settings = settings.model_copy(update={
+        "environment": "production",
+        "paddle_sandbox": False,
+        "licensing_provider": "paddle",
+        "email_delivery": "nitrosend",
+    })
+    monkeypatch.setattr(
+        "app.services.paddle_delivery_review.get_settings",
+        lambda: unsafe_settings,
+    )
+
+    with pytest.raises(ValueError, match="restricted to Paddle Sandbox"):
+        resolve_confirmed_nitrosend_delivery(
+            db, str(delivery.id),
+            provider_message_id="msg_confirmed_123",
+            evidence_reference="Nitrosend support case NS-123",
+            reviewed_by="operator@example.com",
+            execute=True,
+        )
+
+    db.refresh(delivery)
+    assert delivery.status == "REVIEW_REQUIRED"
+    assert delivery.provider_message_id is None
+    assert delivery.reviewed_at is None
+
+
+def test_delivery_review_never_requeues_or_resends(db, settings, monkeypatch):
+    allow_isolated_sandbox_execution(monkeypatch, settings)
     delivery = prepare_review_delivery(db, settings)
     resolve_confirmed_nitrosend_delivery(
         db, str(delivery.id),
@@ -101,7 +150,8 @@ def test_delivery_review_never_requeues_or_resends(db, settings):
         {"provider_message_id": "msg", "evidence_reference": "case", "reviewed_by": ""},
     ],
 )
-def test_delivery_review_requires_complete_evidence(db, settings, kwargs):
+def test_delivery_review_requires_complete_evidence(db, settings, kwargs, monkeypatch):
+    allow_isolated_sandbox_execution(monkeypatch, settings)
     delivery = prepare_review_delivery(db, settings)
     values = {
         "provider_message_id": "msg",
