@@ -253,18 +253,19 @@ class PaddleVerificationClient:
                 raise PaddleAdjustmentReviewRequired("adjustment contains a partial line item")
             item_id = item.get("item_id")
             totals = item.get("totals")
-            amount = amount_value(item.get("amount"))
+            raw_amount = item.get("amount")
+            amount = amount_value(raw_amount) if raw_amount is not None else None
             item_total = amount_value(totals.get("total")) if isinstance(totals, dict) else None
             if (
                 not isinstance(item_id, str)
                 or item_id not in expected
                 or item_id in covered
-                or amount is None
-                or item_total != amount
-                or amount != expected[item_id]
+                or item_total is None
+                or item_total != expected[item_id]
+                or (raw_amount is not None and amount != expected[item_id])
             ):
                 raise PaddleAdjustmentReviewRequired("adjustment line item does not match purchase")
-            covered[item_id] = amount
+            covered[item_id] = item_total
 
         if covered != expected or sum(covered.values()) != grand_total:
             raise PaddleAdjustmentReviewRequired("adjustment does not fully cover every purchase item")
