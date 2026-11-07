@@ -4,8 +4,9 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api.paddle_worker import router as paddle_worker_router
 from app.api.licenses import router as licenses_router
+from app.api.nitrosend_test import router as nitrosend_test_router
+from app.api.paddle_worker import router as paddle_worker_router
 from app.api.trials import router as trials_router
 from app.api.webhooks import router as webhooks_router
 from app.db.session import get_db
@@ -21,6 +22,7 @@ app.include_router(trials_router)
 app.include_router(licenses_router)
 app.include_router(webhooks_router)
 app.include_router(paddle_worker_router)
+app.include_router(nitrosend_test_router)
 
 
 @app.get("/health", tags=["system"])
