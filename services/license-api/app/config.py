@@ -32,17 +32,17 @@ class Settings(BaseSettings):
     paddle_api_key: str | None = None
     paddle_webhook_secret: str | None = None
     paddle_sandbox: bool = True
-    paddle_cloud_worker_enabled: bool = False  # Explicit opt-in for isolated Neon Sandbox worker
-    paddle_checkout_enabled: bool = False  # Must be explicitly enabled after checkout E2E validation
-    paddle_checkout_allowed_host: str | None = None  # Approved Paddle checkout link hostname
-    paddle_live_processing_enabled: bool = False  # Separate opt-in; Live worker endpoints remain disabled
+    paddle_cloud_worker_enabled: bool = False
+    paddle_checkout_enabled: bool = False
+    paddle_checkout_allowed_host: str | None = None
+    paddle_live_processing_enabled: bool = False
     paddle_live_database_name: str = "kenjibalance_paddle_prod"
-    paddle_live_database_host: str | None = None  # Exact Neon hostname required for nondefault names
+    paddle_live_database_host: str | None = None
     paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
-    paddle_worker_http_execute_enabled: bool = False  # Must be explicitly enabled; never enables email delivery
+    paddle_worker_http_execute_enabled: bool = False
     paddle_worker_http_delivery_enabled: bool = False
-    paddle_worker_http_adjustments_enabled: bool = False  # Separate opt-in for verified refunds/disputes
-    paddle_worker_http_reconcile_enabled: bool = False  # Separate operator-only opt-in
+    paddle_worker_http_adjustments_enabled: bool = False
+    paddle_worker_http_reconcile_enabled: bool = False
     paddle_main_product_id: str = "pro_01m5dze00fnh7drcyt8dpcp7gy"
     paddle_main_price_id: str = "pri_01m5dzg75gr2trh2nytgahrf93"
     paddle_extra_device_product_id: str | None = None
@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     email_delivery: Literal["console", "disabled", "resend", "nitrosend"] = "console"
     nitrosend_api_key: str | None = None
     nitrosend_from: str | None = None
+    nitrosend_test_endpoint_enabled: bool = False
+    nitrosend_test_http_secret: str | None = Field(default=None, min_length=32)
     resend_api_key: str | None = None
     email_from: str | None = None
 
