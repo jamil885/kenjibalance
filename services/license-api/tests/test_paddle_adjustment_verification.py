@@ -59,6 +59,7 @@ def test_adjustment_verification_requires_full_adverse(settings, action, status,
     "mutation,allowed",
     [
         ("valid", True),
+        ("full_item_null_amount", True),
         ("partial_item", False),
         ("amount_mismatch", False),
         ("missing_item", False),
@@ -94,7 +95,9 @@ def test_partial_adjustment_requires_complete_unique_item_coverage(
         "items": adjustment_items,
     }]
 
-    if mutation == "partial_item":
+    if mutation == "full_item_null_amount":
+        adjusted_item["amount"] = None
+    elif mutation == "partial_item":
         adjusted_item["type"] = "partial"
     elif mutation == "amount_mismatch":
         adjusted_item["amount"] = "14999"
