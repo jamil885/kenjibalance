@@ -1,7 +1,8 @@
 """Operator-only resolution of ambiguous Paddle license email deliveries.
 
 This module never sends or retries email. It can only record externally verified
-evidence that Nitrosend already accepted a message.
+evidence that Nitrosend already accepted a message. Persisting a resolution is
+restricted to the isolated Paddle Sandbox database, even for direct callers.
 """
 import argparse
 from datetime import UTC, datetime
@@ -26,7 +27,15 @@ def resolve_confirmed_nitrosend_delivery(
     reviewed_by: str,
     execute: bool = False,
 ) -> str:
-    """Mark REVIEW_REQUIRED as SENT only with operator-supplied provider evidence."""
+    """Mark REVIEW_REQUIRED as SENT only with evidence, and only in Sandbox."""
+    if execute:
+        # Enforce the environment/database boundary here, not only in the CLI.
+        # Direct imports and calls must not be able to mutate production rows.
+        settings = get_settings()
+        check_sandbox_settings(settings)
+        if settings.licensing_provider != "paddle" or settings.email_delivery != "nitrosend":
+            raise ValueError("Paddle with Nitrosend must be configured")
+
     try:
         parsed_id = UUID(delivery_id)
     except (TypeError, ValueError, AttributeError) as exc:
@@ -60,10 +69,11 @@ def resolve_confirmed_nitrosend_delivery(
     if not execute:
         return "VERIFIED_READ_ONLY"
 
+    now = datetime.now(UTC)
     delivery.status = "SENT"
     delivery.provider_message_id = values["provider_message_id"]
-    delivery.sent_at = datetime.now(UTC)
-    delivery.reviewed_at = datetime.now(UTC)
+    delivery.sent_at = now
+    delivery.reviewed_at = now
     delivery.reviewed_by = values["reviewed_by"]
     delivery.review_reference = values["evidence_reference"]
     delivery.review_outcome = "CONFIRMED_SENT"
