@@ -185,18 +185,110 @@ class PaddleVerificationClient:
             return "extra_device"
         raise PaddleVerificationError("purchase price is not recognized")
 
-    def verify_full_adverse_adjustment(self, transaction_id: str) -> None:
-        """Require a Paddle-confirmed full approved refund or chargeback.
+    def _verify_full_item_adjustment(
+        self, transaction_id: str, adjustment: dict,
+    ) -> None:
+        """Accept a partial transaction adjustment only when every line item is fully covered."""
+        transaction = self._get(f"/transactions/{transaction_id}")
+        if transaction.get("id") != transaction_id or transaction.get("status") != "completed":
+            raise PaddleAdjustmentReviewRequired("adjustment transaction is not completed")
 
-        Pending or partial refunds are held for manual review instead of
-        silently revoking a perpetual license for a partial reimbursement.
+        details = transaction.get("details")
+        line_items = details.get("line_items") if isinstance(details, dict) else None
+        adjustment_items = adjustment.get("items")
+        transaction_totals = details.get("totals") if isinstance(details, dict) else None
+        adjustment_totals = adjustment.get("totals")
+        if (
+            not isinstance(line_items, list)
+            or not line_items
+            or not isinstance(adjustment_items, list)
+            or not adjustment_items
+            or not isinstance(transaction_totals, dict)
+            or not isinstance(adjustment_totals, dict)
+        ):
+            raise PaddleAdjustmentReviewRequired("adjustment line items are incomplete")
+
+        def amount_value(value: object) -> int | None:
+            if not isinstance(value, str) or not value.isdigit():
+                return None
+            return int(value)
+
+        transaction_currency = transaction.get("currency_code")
+        if (
+            not isinstance(transaction_currency, str)
+            or adjustment_totals.get("currency_code") != transaction_currency
+        ):
+            raise PaddleAdjustmentReviewRequired("adjustment currency does not match")
+
+        expected: dict[str, int] = {}
+        for item in line_items:
+            if not isinstance(item, dict):
+                raise PaddleAdjustmentReviewRequired("invalid original line item")
+            item_id = item.get("id")
+            totals = item.get("totals")
+            amount = amount_value(totals.get("total")) if isinstance(totals, dict) else None
+            if (
+                not isinstance(item_id, str)
+                or not item_id.startswith("txnitm_")
+                or item_id in expected
+                or amount is None
+                or amount <= 0
+            ):
+                raise PaddleAdjustmentReviewRequired("invalid original line item totals")
+            expected[item_id] = amount
+
+        grand_total = amount_value(transaction_totals.get("grand_total"))
+        adjustment_total = amount_value(adjustment_totals.get("total"))
+        if (
+            grand_total is None
+            or grand_total <= 0
+            or sum(expected.values()) != grand_total
+            or adjustment_total != grand_total
+        ):
+            raise PaddleAdjustmentReviewRequired("adjustment does not cover transaction total")
+
+        covered: dict[str, int] = {}
+        for item in adjustment_items:
+            if not isinstance(item, dict) or item.get("type") != "full":
+                raise PaddleAdjustmentReviewRequired("adjustment contains a partial line item")
+            item_id = item.get("item_id")
+            totals = item.get("totals")
+            raw_amount = item.get("amount")
+            amount = amount_value(raw_amount) if raw_amount is not None else None
+            item_total = amount_value(totals.get("total")) if isinstance(totals, dict) else None
+            if (
+                not isinstance(item_id, str)
+                or item_id not in expected
+                or item_id in covered
+                or item_total is None
+                or item_total != expected[item_id]
+                or (raw_amount is not None and amount != expected[item_id])
+            ):
+                raise PaddleAdjustmentReviewRequired("adjustment line item does not match purchase")
+            covered[item_id] = item_total
+
+        if covered != expected or sum(covered.values()) != grand_total:
+            raise PaddleAdjustmentReviewRequired("adjustment does not fully cover every purchase item")
+
+    def verify_full_adverse_adjustment(self, transaction_id: str) -> None:
+        """Require one approved full refund/chargeback, including full coverage of partial-type adjustments.
+
+        Pending, multiple, or incompletely covered adjustments remain in manual review.
         """
-        if not isinstance(transaction_id, str) or not transaction_id.startswith("txn_") or len(transaction_id) > 128:
+        if (
+            not isinstance(transaction_id, str)
+            or not transaction_id.startswith("txn_")
+            or len(transaction_id) > 128
+        ):
             raise PaddleVerificationError("invalid transaction identifier")
-        base = "https://sandbox-api.paddle.com" if self.settings.paddle_sandbox else "https://api.paddle.com"
+        base = (
+            "https://sandbox-api.paddle.com"
+            if self.settings.paddle_sandbox
+            else "https://api.paddle.com"
+        )
         url = base + "/adjustments"
         params = {"transaction_id": transaction_id, "per_page": 50}
-        found = False
+        adverse_adjustments: list[dict] = []
         for _ in range(20):
             try:
                 response = self.client.get(url, params=params, headers={
@@ -216,19 +308,30 @@ class PaddleVerificationClient:
                 action = adj.get("action")
                 status = adj.get("status")
                 if action == "chargeback_warning" and status not in {"rejected", "reversed"}:
-                    # A warning is not an established chargeback. Require review.
-                    raise PaddleAdjustmentReviewRequired("Paddle chargeback warning requires manual review")
+                    raise PaddleAdjustmentReviewRequired(
+                        "Paddle chargeback warning requires manual review"
+                    )
                 if action in {"refund", "chargeback"} and status not in {"rejected", "reversed"}:
-                    if status != "approved" or adj.get("type") != "full":
-                        raise PaddleAdjustmentReviewRequired("Paddle adjustment requires manual review")
-                    found = True
+                    if status != "approved":
+                        raise PaddleAdjustmentReviewRequired(
+                            "Paddle adjustment requires manual review"
+                        )
+                    adverse_adjustments.append(adj)
             pagination = (payload.get("meta") or {}).get("pagination")
             if not isinstance(pagination, dict) or not isinstance(pagination.get("has_more"), bool):
                 raise PaddleVerificationError("invalid Paddle pagination")
             if not pagination["has_more"]:
-                if not found:
-                    raise PaddleAdjustmentReviewRequired("no approved full adverse adjustment")
-                return
+                if len(adverse_adjustments) != 1:
+                    raise PaddleAdjustmentReviewRequired(
+                        "expected exactly one approved adverse adjustment"
+                    )
+                adjustment = adverse_adjustments[0]
+                if adjustment.get("type") == "full":
+                    return
+                if adjustment.get("type") == "partial":
+                    self._verify_full_item_adjustment(transaction_id, adjustment)
+                    return
+                raise PaddleAdjustmentReviewRequired("Paddle adjustment requires manual review")
             next_url = pagination.get("next")
             if not isinstance(next_url, str) or not next_url.startswith(base + "/adjustments?"):
                 raise PaddleVerificationError("invalid Paddle pagination URL")
