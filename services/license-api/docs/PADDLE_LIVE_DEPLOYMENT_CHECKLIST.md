@@ -41,7 +41,7 @@ Status: PREPARATION ONLY. This document does not deploy or enable payment proces
 3. Confirm migrations apply to the dedicated Neon DB (not Sandbox or Lemon Squeezy DB).
 4. Confirm expected Live webhook events are subscribed, signatures verified, and replay is idempotent.
 5. Verify production email sender and license delivery using a safe non-financial workflow.
-6. Confirm operational worker scheduling/monitoring and manual REVIEW_REQUIRED procedures.
+6. Confirm operational worker scheduling/monitoring and manual REVIEW_REQUIRED procedures. See [Paddle delivery review runbook](PADDLE_DELIVERY_REVIEW_RUNBOOK.md); production resolution remains disabled until separately approved.
 7. Confirm approved Paddle Live Default Payment Link `https://kenjinexa.kesug.com/` and domain; the landing page has no enabled purchase button.
 8. Perform explicit release review and approve turning each individual execution flag on only after all prerequisites pass.
 
