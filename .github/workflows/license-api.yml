@@ -36,6 +36,11 @@ jobs:
       - name: Install
         run: pip install -e '.[dev]'
       - name: Tests
+        env:
+          EMAIL_HASH_PEPPER: "ci-only-email-hash-pepper-123456"
+          DEVICE_HASH_PEPPER: "ci-only-device-hash-pepper-123456"
+          OTP_PEPPER: "ci-only-otp-pepper-123456"
+          SIGNING_PRIVATE_KEY_B64: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         run: pytest
       - name: Ruff
         run: ruff check .
