@@ -1,7 +1,6 @@
 from cryptography.fernet import Fernet
 import pytest
 
-from app.models.license_delivery import LicenseDelivery
 from app.services.paddle_delivery import register_paddle_delivery
 from app.services.paddle_issuance import create_pending_paddle_license
 from app.services.paddle_delivery_review import resolve_confirmed_nitrosend_delivery
