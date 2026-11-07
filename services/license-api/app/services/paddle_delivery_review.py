@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.db.session import SessionLocal
 from app.models.license import License
 from app.models.license_delivery import LicenseDelivery
+from app.services.paddle_event_cli import check_sandbox_settings
 
 
 def resolve_confirmed_nitrosend_delivery(
@@ -89,8 +90,7 @@ def main() -> None:
         parser.error("--execute also requires --confirm-sent")
 
     settings = get_settings()
-    if settings.environment == "production" or not settings.paddle_sandbox:
-        raise RuntimeError("manual delivery review CLI is restricted to Paddle Sandbox")
+    check_sandbox_settings(settings)
     if settings.licensing_provider != "paddle" or settings.email_delivery != "nitrosend":
         raise RuntimeError("Paddle with Nitrosend must be configured")
 
