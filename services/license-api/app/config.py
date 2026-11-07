@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     email_delivery: Literal["console", "disabled", "resend", "nitrosend"] = "console"
     nitrosend_api_key: str | None = None
     nitrosend_from: str | None = None
+    nitrosend_test_endpoint_enabled: bool = False  # Temporary one-shot test route; disabled by default
+    nitrosend_test_http_secret: str | None = Field(default=None, min_length=32)
     resend_api_key: str | None = None
     email_from: str | None = None
 
