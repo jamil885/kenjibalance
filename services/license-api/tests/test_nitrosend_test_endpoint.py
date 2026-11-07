@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from app.api import nitrosend_test
 from app.config import get_settings
 from app.main import app
+import pytest
 
 
 TEST_TOKEN = "nitrosend-test-token-for-tests-only-000000"

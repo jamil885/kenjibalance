@@ -25,7 +25,7 @@ _send_attempted = False
 
 @router.post("/send")
 def send_single_nitrosend_test(
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_settings),  # noqa: B008
     x_nitrosend_test_token: str | None = Header(
         default=None, alias="X-Nitrosend-Test-Token"
     ),
