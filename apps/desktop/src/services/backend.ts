@@ -521,3 +521,68 @@ export async function listDocuments(organizationId:string):Promise<DocumentRecor
 export async function linkDocument(organizationId:string,documentId:string,targetKind:string,targetId:string):Promise<void>{return invoke("link_document",{organizationId,documentId,targetKind,targetId});}
 export async function setLocalPassword(userId:string,password:string):Promise<void>{return invoke("set_local_password",{userId,password});}
 export async function verifyLocalPassword(userId:string,password:string):Promise<boolean>{return invoke<boolean>("verify_local_password",{userId,password});}
+
+
+export type AccessStatusCode =
+  | "TRIAL_REQUIRED"
+  | "TRIAL_ACTIVE"
+  | "TRIAL_EXPIRED"
+  | "ONLINE_REQUIRED"
+  | "CONFIGURATION_ERROR"
+  | "LICENSE_ACTIVE"
+  | "LICENSE_REACTIVATION_REQUIRED";
+
+export type AccessStatus = {
+  status: AccessStatusCode;
+  trialExpiresAt: string | null;
+  leaseExpiresAt: string | null;
+  message: string | null;
+};
+
+export type TrialCodeRequest = {
+  verificationId: string;
+  expiresInSeconds: number;
+};
+
+export async function getAccessStatus(): Promise<AccessStatus> {
+  return invoke<AccessStatus>("get_access_status");
+}
+
+export async function requestTrialCode(email: string): Promise<TrialCodeRequest> {
+  return invoke<TrialCodeRequest>("request_trial_code", { email });
+}
+
+export async function startTrialAccess(
+  verificationId: string,
+  email: string,
+  code: string,
+): Promise<AccessStatus> {
+  return invoke<AccessStatus>("start_trial_access", { verificationId, email, code });
+}
+
+export async function refreshTrialAccess(): Promise<AccessStatus> {
+  return invoke<AccessStatus>("refresh_trial_access");
+}
+
+
+export type LicenseDeviceSummary = { id: string; name: string; platform: string };
+export type PaidActivationResult = {
+  status: "LICENSE_ACTIVE" | "DEVICE_LIMIT_REACHED";
+  access: AccessStatus | null;
+  active: number | null;
+  limit: number | null;
+  devices: LicenseDeviceSummary[];
+};
+export async function activatePaidLicense(email:string,licenseKey:string,deviceName?:string):Promise<PaidActivationResult>{return invoke<PaidActivationResult>("activate_paid_license",{email,licenseKey,deviceName:deviceName??null});}
+export async function validatePaidLicense():Promise<AccessStatus>{return invoke<AccessStatus>("validate_paid_license");}
+export async function deactivateCurrentPaidLicense():Promise<AccessStatus>{return invoke<AccessStatus>("deactivate_current_paid_license");}
+export async function createPurchaseCheckout(email?:string):Promise<string>{return invoke<string>("create_purchase_checkout",{email:email??null});}
+export async function createExtraDeviceCheckout(email:string,licenseKey:string):Promise<string>{return invoke<string>("create_extra_device_checkout",{email,licenseKey});}
+export async function openCheckoutUrl(url:string):Promise<void>{return invoke("open_checkout_url",{url});}
+
+
+export type LicenseManagementSession = { session:string; expiresAt:string };
+export async function requestLicenseManagementCode(email:string,licenseKey:string):Promise<TrialCodeRequest>{return invoke<TrialCodeRequest>("request_license_management_code",{email,licenseKey});}
+export async function verifyLicenseManagementCode(verificationId:string,email:string,code:string):Promise<LicenseManagementSession>{return invoke<LicenseManagementSession>("verify_license_management_code",{verificationId,email,code});}
+export async function listManagedLicenseDevices(session:string):Promise<LicenseDeviceSummary[]>{return invoke<LicenseDeviceSummary[]>("list_managed_license_devices",{session});}
+export async function deactivateManagedLicenseDevice(session:string,deviceId:string):Promise<LicenseDeviceSummary[]>{return invoke<LicenseDeviceSummary[]>("deactivate_managed_license_device",{session,deviceId});}

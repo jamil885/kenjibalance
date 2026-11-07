@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: kenjibalance-license-api
+    runtime: docker
+    plan: free
+    dockerfilePath: services/license-api/Dockerfile
+    dockerContext: services/license-api
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+
+      # External free PostgreSQL (recommended: Neon Free).
+      - key: DATABASE_URL
+        sync: false
+
+      # Lemon Squeezy Test Mode public identifiers.
+      - key: LEMONSQUEEZY_STORE_ID
+        value: "493513"
+      - key: LEMONSQUEEZY_PRODUCT_ID
+        value: "1424921"
+      - key: LEMONSQUEEZY_VARIANT_ID
+        value: "2225545"
+      - key: LEMONSQUEEZY_EXTRA_DEVICE_VARIANT_ID
+        value: "2225565"
+      - key: LEMONSQUEEZY_TEST_MODE
+        value: "true"
+      - key: EXTRA_DEVICE_PRICE_MINOR
+        value: "5000"
+
+      # Lemon Squeezy secrets.
+      - key: LEMONSQUEEZY_API_KEY
+        sync: false
+      - key: LEMONSQUEEZY_WEBHOOK_SECRET
+        sync: false
+
+      # Render can safely generate opaque HMAC peppers.
+      - key: EMAIL_HASH_PEPPER
+        generateValue: true
+      - key: DEVICE_HASH_PEPPER
+        generateValue: true
+      - key: OTP_PEPPER
+        generateValue: true
+      - key: LICENSE_KEY_PEPPER
+        generateValue: true
+
+      # Format-specific cryptographic values generated locally.
+      - key: SIGNING_PRIVATE_KEY_B64
+        sync: false
+      - key: LICENSE_ENCRYPTION_KEY
+        sync: false
+
+      # OTP email.
+      - key: EMAIL_DELIVERY
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

@@ -1,3 +1,4 @@
+mod licensing;
 mod smoke;
 pub use smoke::run_smoke_test;
 
@@ -43,6 +44,7 @@ use ledgeria_reliability_domain::{AuditEvent, BackupRecord, DocumentRecord};
 struct AppState {
     database_path: PathBuf,
     document_root: PathBuf,
+    license_state_path: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -86,6 +88,105 @@ fn fiscal_service(state: &State<'_, AppState>) -> Result<FiscalService<SqliteFis
 
 fn reliability_service(state: &State<'_, AppState>) -> ReliabilityService<SqliteReliabilityRepository> {
     ReliabilityService::new(SqliteReliabilityRepository::new(state.database_path.clone()), state.document_root.clone())
+}
+
+#[tauri::command]
+fn get_access_status(state: State<'_, AppState>) -> licensing::AccessStatus {
+    licensing::access_status(&state.license_state_path)
+}
+
+#[tauri::command]
+async fn request_trial_code(email: String) -> Result<licensing::RequestCodeResult, String> {
+    licensing::request_trial_code(&email).await
+}
+
+#[tauri::command]
+async fn start_trial_access(
+    verification_id: String,
+    email: String,
+    code: String,
+    state: State<'_, AppState>,
+) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::start_trial(&state_path, &verification_id, &email, &code).await
+}
+
+#[tauri::command]
+async fn refresh_trial_access(
+    state: State<'_, AppState>,
+) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::refresh_trial(&state_path).await
+}
+
+#[tauri::command]
+async fn activate_paid_license(
+    email: String,
+    license_key: String,
+    device_name: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<licensing::PaidActivationResult, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::activate_paid_license(&state_path, &email, &license_key, device_name.as_deref()).await
+}
+
+#[tauri::command]
+async fn validate_paid_license(state: State<'_, AppState>) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::validate_paid_license(&state_path).await
+}
+
+#[tauri::command]
+async fn deactivate_current_paid_license(
+    state: State<'_, AppState>,
+) -> Result<licensing::AccessStatus, String> {
+    let state_path = state.license_state_path.clone();
+    licensing::deactivate_current_paid_license(&state_path).await
+}
+
+#[tauri::command]
+async fn create_purchase_checkout(email: Option<String>) -> Result<String, String> {
+    licensing::create_purchase_checkout(email.as_deref()).await
+}
+
+#[tauri::command]
+async fn create_extra_device_checkout(email: String, license_key: String) -> Result<String, String> {
+    licensing::create_extra_device_checkout(&email, &license_key).await
+}
+
+#[tauri::command]
+fn open_checkout_url(url: String) -> Result<(), String> {
+    licensing::open_external_url(&url)
+}
+
+#[tauri::command]
+async fn request_license_management_code(
+    email: String,
+    license_key: String,
+) -> Result<licensing::RequestCodeResult, String> {
+    licensing::request_license_management_code(&email, &license_key).await
+}
+
+#[tauri::command]
+async fn verify_license_management_code(
+    verification_id: String,
+    email: String,
+    code: String,
+) -> Result<licensing::ManagementSessionResult, String> {
+    licensing::verify_license_management_code(&verification_id, &email, &code).await
+}
+
+#[tauri::command]
+async fn list_managed_license_devices(session: String) -> Result<Vec<licensing::DeviceSummary>, String> {
+    licensing::list_managed_devices(&session).await
+}
+
+#[tauri::command]
+async fn deactivate_managed_license_device(
+    session: String,
+    device_id: String,
+) -> Result<Vec<licensing::DeviceSummary>, String> {
+    licensing::deactivate_managed_device(&session, &device_id).await
 }
 
 #[tauri::command]
@@ -536,10 +637,25 @@ pub fn run() {
 
             let document_root = app_data_dir.join("documents");
             std::fs::create_dir_all(&document_root).map_err(|error| format!("No se pudo crear el directorio documental: {error}"))?;
-            app.manage(AppState { database_path, document_root });
+            let license_state_path = app_data_dir.join("access-state.json");
+            app.manage(AppState { database_path, document_root, license_state_path });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_access_status,
+            request_trial_code,
+            start_trial_access,
+            refresh_trial_access,
+            activate_paid_license,
+            validate_paid_license,
+            deactivate_current_paid_license,
+            create_purchase_checkout,
+            create_extra_device_checkout,
+            open_checkout_url,
+            request_license_management_code,
+            verify_license_management_code,
+            list_managed_license_devices,
+            deactivate_managed_license_device,
             get_foundation_status,
             get_local_workspace,
             create_local_workspace,

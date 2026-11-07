@@ -1,0 +1,46 @@
+name: License API
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/license-api/**"
+      - ".github/workflows/license-api.yml"
+  pull_request:
+    paths:
+      - "services/license-api/**"
+      - ".github/workflows/license-api.yml"
+
+permissions:
+  contents: read
+
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/license-api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: services/license-api/pyproject.toml
+      - name: Install
+        run: pip install -e '.[dev]'
+      - name: Tests
+        env:
+          EMAIL_HASH_PEPPER: "ci-only-email-hash-pepper-123456"
+          DEVICE_HASH_PEPPER: "ci-only-device-hash-pepper-123456"
+          OTP_PEPPER: "ci-only-otp-pepper-123456"
+          SIGNING_PRIVATE_KEY_B64: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        run: pytest
+      - name: Ruff
+        run: ruff check .

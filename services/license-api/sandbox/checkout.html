@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KenjiBalance — Paddle Sandbox Checkout</title>
+  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <style>
+    body {font-family:system-ui,sans-serif;max-width:580px;margin:70px auto;padding:0 20px;line-height:1.55;color:#1c2934}
+    input {box-sizing:border-box;padding:12px;width:100%;border:1px solid #adb5bd;border-radius:7px;font:inherit}
+    button {margin-top:12px;padding:12px 20px;background:#1c477a;color:white;border:0;border-radius:7px;cursor:pointer;font:inherit}
+    button:disabled {opacity:.5;cursor:not-allowed}
+    small {color:#555} #status {margin-top:18px;white-space:pre-wrap}
+  </style>
+</head>
+<body>
+  <h1>KenjiBalance</h1>
+  <p><strong>Checkout de pruebas — $150 USD, pago único.</strong></p>
+  <p>Esta página usa exclusivamente Paddle Sandbox. No introduzcas tarjetas reales.</p>
+  <label for="token">Client-side token de Sandbox (comienza por <code>test_</code>)</label>
+  <input id="token" placeholder="test_…" type="text" autocomplete="off" spellcheck="false">
+  <button id="buy" type="button">Abrir checkout de prueba</button>
+  <p id="status" role="status" aria-live="polite"></p>
+  <small>El token se utiliza únicamente en el navegador y no se guarda en el repositorio ni en almacenamiento local. Nunca introduzcas aquí una API key <code>pdl_sdbx_apikey_…</code>.</small>
+  <script>
+    const buy = document.getElementById("buy");
+    const status = document.getElementById("status");
+    buy.addEventListener("click", () => {
+      const token = document.getElementById("token").value.trim();
+      if (!token.startsWith("test_")) {
+        status.textContent = "Introduce un Client-side Token de Sandbox válido (test_…).";
+        return;
+      }
+      if (!window.Paddle) {
+        status.textContent = "No se pudo cargar Paddle.js. Comprueba tu conexión a internet.";
+        return;
+      }
+      buy.disabled = true;
+      try {
+        Paddle.Environment.set("sandbox");
+        Paddle.Initialize({
+          token,
+          eventCallback: function (event) {
+            if (event.name === "checkout.completed") {
+              status.textContent = "Compra simulada completada. Comprueba Transactions y Notifications en Paddle Sandbox.";
+            }
+          }
+        });
+        Paddle.Checkout.open({
+          items: [{ priceId: "pri_01m5dzg75gr2trh2nytgahrf93", quantity: 1 }],
+          settings: { displayMode: "overlay", theme: "light", locale: "es" }
+        });
+        status.textContent = "Se solicitó abrir Paddle Checkout.";
+      } catch (error) {
+        status.textContent = "No se pudo abrir el checkout: " + String(error?.message || error);
+      }
+    }, { once: true });
+  </script>
+</body>
+</html>

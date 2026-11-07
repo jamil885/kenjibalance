@@ -1,0 +1,7 @@
+.license-gate{display:grid;min-height:100vh;place-items:center;padding:32px;background:var(--bg)}
+.license-card{width:min(600px,100%);display:flex;flex-direction:column;gap:18px;padding:32px}
+.license-card>p{color:var(--text-muted);line-height:1.55}.license-card .section-kicker{color:var(--accent);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:12px}
+.license-form{display:flex;flex-direction:column;gap:16px}.license-actions,.license-tabs{display:flex;gap:10px;flex-wrap:wrap}.license-actions>*{flex:1 1 180px}.license-tabs .tab-button{flex:1}
+.license-meta{color:var(--text-muted);font-size:13px}.license-divider{height:1px;background:var(--border);margin:2px 0}.license-card input[inputmode="numeric"]{font-variant-numeric:tabular-nums;letter-spacing:.18em;font-size:18px}
+.license-limit{display:grid;gap:14px;padding:16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-subtle)}.license-limit p{color:var(--text-muted);line-height:1.5}
+.license-device-list{display:grid;gap:8px}.license-device{display:flex;justify-content:space-between;gap:16px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface)}.license-device small{color:var(--text-muted);text-transform:capitalize}
