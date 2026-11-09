@@ -24,7 +24,13 @@ def check_live_database_identity(settings: Settings) -> None:
         raise ValueError("Live database name does not match configured identity")
     if not expected_host:
         raise ValueError("Live database requires an explicitly pinned Neon hostname")
-    if expected_host and (not expected_host.endswith(".neon.tech") or host != expected_host):
+    if not expected_host.endswith(".neon.tech") or "-pooler" in expected_host:
+        raise ValueError("Live database hostname must be a direct Neon endpoint")
+    if "-pooler." in host:
+        host = host.replace("-pooler.", ".", 1)
+    elif "-pooler" in host:
+        raise ValueError("Live database hostname has an invalid pooler suffix")
+    if host != expected_host:
         raise ValueError("Live database hostname does not match configured identity")
 
 

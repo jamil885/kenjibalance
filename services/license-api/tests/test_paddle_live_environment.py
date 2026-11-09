@@ -53,3 +53,24 @@ def test_live_rejects_wrong_environment_or_missing_secrets(settings, changes):
     cfg = live_settings(settings).model_copy(update=changes)
     with pytest.raises(ValueError):
         require_paddle_purchase_environment(cfg)
+
+
+def test_live_accepts_pooler_url_matching_pinned_direct_host(settings):
+    cfg = live_settings(settings).model_copy(update={
+        "database_url": (
+            "postgresql+psycopg://user:password@"
+            "ep-example-pooler.aws.neon.tech/neondb"
+        ),
+    })
+    require_paddle_purchase_environment(cfg)
+
+
+def test_live_rejects_pooler_url_with_different_hostname(settings):
+    cfg = live_settings(settings).model_copy(update={
+        "database_url": (
+            "postgresql+psycopg://user:password@"
+            "other-endpoint-pooler.aws.neon.tech/neondb"
+        ),
+    })
+    with pytest.raises(ValueError, match="hostname does not match"):
+        require_paddle_purchase_environment(cfg)
