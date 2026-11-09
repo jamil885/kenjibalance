@@ -10,7 +10,7 @@ from app.config import Settings
 
 
 def check_live_database_identity(settings: Settings) -> None:
-    """Pin Live to the expected database and, for generic names, exact Neon host."""
+    """Pin Live to the expected database and exact Neon hostname."""
     url = make_url(settings.database_url)
     host = (url.host or "").lower()
     name = settings.paddle_live_database_name
@@ -22,7 +22,7 @@ def check_live_database_identity(settings: Settings) -> None:
         raise ValueError("Live database hostname is not a Neon endpoint")
     if url.database != name:
         raise ValueError("Live database name does not match configured identity")
-    if name != "kenjibalance_paddle_prod" and not expected_host:
+    if not expected_host:
         raise ValueError("Live database requires an explicitly pinned Neon hostname")
     if expected_host and (not expected_host.endswith(".neon.tech") or host != expected_host):
         raise ValueError("Live database hostname does not match configured identity")

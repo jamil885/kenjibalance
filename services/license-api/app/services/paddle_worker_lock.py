@@ -15,7 +15,7 @@ from app.config import get_settings
 
 WORKER_LOCK_ID = 4926332107791064
 SANDBOX_DATABASE_NAME = "kenjibalance_paddle_test"
-DEFAULT_LIVE_DATABASE_NAME = "kenjibalance_paddle_prod"
+DEFAULT_LIVE_DATABASE_NAME = "neondb"
 
 
 def direct_lock_url(
@@ -45,7 +45,7 @@ def direct_lock_url(
 
     if live:
         expected_host = (live_database_host or "").strip().lower()
-        if required_db != DEFAULT_LIVE_DATABASE_NAME and not expected_host:
+        if not expected_host:
             raise ValueError("Live worker lock requires a pinned Neon hostname")
         if expected_host and "-pooler" in expected_host:
             raise ValueError("Live worker lock hostname must be direct, not pooled")

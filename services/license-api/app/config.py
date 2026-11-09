@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     paddle_checkout_enabled: bool = False  # Must be explicitly enabled after checkout E2E validation
     paddle_checkout_allowed_host: str | None = None  # Approved Paddle checkout link hostname
     paddle_live_processing_enabled: bool = False  # Separate opt-in; Live worker endpoints remain disabled
-    paddle_live_database_name: str = "kenjibalance_paddle_prod"
-    paddle_live_database_host: str | None = None  # Exact Neon hostname required for nondefault names
+    paddle_live_database_name: str = "neondb"
+    paddle_live_database_host: str | None = None  # Exact Neon hostname required for Live
     paddle_worker_http_secret: str | None = Field(default=None, min_length=32)
     paddle_worker_http_execute_enabled: bool = False  # Must be explicitly enabled; never enables email delivery
     paddle_worker_http_delivery_enabled: bool = False

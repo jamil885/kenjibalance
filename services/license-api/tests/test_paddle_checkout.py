@@ -134,7 +134,8 @@ def test_live_checkout_allows_fulfillment_enabled(settings):
         "paddle_worker_http_execute_enabled": True,
         "paddle_worker_http_delivery_enabled": True,
         "paddle_worker_http_adjustments_enabled": True,
-        "database_url": "postgresql+psycopg://tester:secret@ep-test.neon.tech/kenjibalance_paddle_prod",
+        "database_url": "postgresql+psycopg://tester:secret@ep-test.neon.tech/neondb",
+        "paddle_live_database_host": "ep-test.neon.tech",
         "paddle_webhook_secret": "paddle-live-webhook-test-secret",
         "paddle_main_product_id": "pro_test_main",
         "paddle_extra_device_product_id": "pro_test_extra",
@@ -146,9 +147,9 @@ def test_live_checkout_allows_fulfillment_enabled(settings):
 
 
 @pytest.mark.parametrize("db_url", [
-    "postgresql+psycopg://tester:secret@127.0.0.1:5432/kenjibalance_paddle_prod",
+    "postgresql+psycopg://tester:secret@127.0.0.1:5432/neondb",
     "postgresql+psycopg://tester:secret@ep-test.neon.tech/kenjibalance_paddle_test",
-    "postgresql+psycopg://tester:secret@ep-test.neon.tech/kenjibalance_paddle_prod_copy",
+    "postgresql+psycopg://tester:secret@ep-test.neon.tech/neondb_copy",
 ])
 def test_live_checkout_rejects_nonisolated_database_before_api_call(settings, db_url):
     cfg = configured(settings).model_copy(update={

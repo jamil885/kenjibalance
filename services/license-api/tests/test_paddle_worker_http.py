@@ -438,7 +438,8 @@ def test_live_adjustment_preview_read_only_while_workers_disabled(client, monkey
         "environment": "production",
         "licensing_provider": "paddle",
         "paddle_sandbox": False,
-        "database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/kenjibalance_paddle_prod",
+        "database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/neondb",
+        "paddle_live_database_host": "ep-test.neon.tech",
         "paddle_live_processing_enabled": False,
         "paddle_worker_http_execute_enabled": False,
         "paddle_worker_http_delivery_enabled": False,
@@ -464,7 +465,7 @@ def test_live_adjustment_preview_read_only_while_workers_disabled(client, monkey
 
 
 @pytest.mark.parametrize("overrides", [
-    {"database_url": "postgresql+psycopg://tester:example@localhost/kenjibalance_paddle_prod"},
+    {"database_url": "postgresql+psycopg://tester:example@localhost/neondb"},
     {"database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/kenjibalance_paddle_test"},
     {"licensing_provider": "lemonsqueezy"},
     {"paddle_sandbox": True},
@@ -475,7 +476,7 @@ def test_live_adjustment_preview_rejects_wrong_environment(client, overrides):
         "environment": "production",
         "licensing_provider": "paddle",
         "paddle_sandbox": False,
-        "database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/kenjibalance_paddle_prod",
+        "database_url": "postgresql+psycopg://tester:example@ep-test.neon.tech/neondb",
         "paddle_live_processing_enabled": False,
     }).model_copy(update=overrides)
     app.dependency_overrides[get_settings] = lambda: live
