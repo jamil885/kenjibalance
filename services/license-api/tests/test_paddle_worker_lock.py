@@ -28,6 +28,28 @@ def test_worker_lock_refuses_unsafe_hosts_or_databases(uri):
         lock.direct_lock_url(uri)
 
 
+def test_live_worker_lock_converts_pooler_using_pinned_direct_host():
+    url = lock.direct_lock_url(
+        "postgresql+psycopg://user:password@ep-live-unique-pooler.neon.tech/neondb?sslmode=require",
+        live=True,
+        live_database_name="neondb",
+        live_database_host="ep-live-unique.neon.tech",
+    )
+    assert url.host == "ep-live-unique.neon.tech"
+    assert url.database == "neondb"
+    assert url.query["sslmode"] == "require"
+
+
+def test_live_worker_lock_rejects_wrong_pooler_identity():
+    with pytest.raises(ValueError, match="does not match configured identity"):
+        lock.direct_lock_url(
+            "postgresql+psycopg://user:password@ep-other-pooler.neon.tech/neondb",
+            live=True,
+            live_database_name="neondb",
+            live_database_host="ep-live-unique.neon.tech",
+        )
+
+
 def test_live_worker_lock_accepts_configured_generic_database_and_pinned_host():
     url = lock.direct_lock_url(
         "postgresql+psycopg://user:password@ep-live-unique.neon.tech/neondb?sslmode=require",
@@ -106,7 +128,7 @@ def test_live_worker_lock_uses_configured_database_and_exact_direct_host(monkeyp
     settings.environment = "production"
     settings.paddle_sandbox = False
     settings.database_url = (
-        "postgresql+psycopg://user:password@ep-live-unique.neon.tech/neondb"
+        "postgresql+psycopg://user:password@ep-live-unique-pooler.neon.tech/neondb"
     )
     settings.paddle_live_database_name = "neondb"
     settings.paddle_live_database_host = "ep-live-unique.neon.tech"

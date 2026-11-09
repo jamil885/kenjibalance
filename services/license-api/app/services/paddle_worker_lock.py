@@ -28,9 +28,9 @@ def direct_lock_url(
     """Return a direct Neon URL after validating the configured environment.
 
     Sandbox retains its fixed isolated database identity and may normalize a
-    Neon pooler hostname to its direct endpoint. Live uses the configured
-    database identity and, for non-default database names, requires the exact
-    Neon hostname to be pinned. Live pooler URLs are rejected, never rewritten.
+    Neon pooler hostname to its direct endpoint. Live validates the configured
+    direct hostname against the URL hostname after removing the pooler suffix.
+    The returned URL always uses the direct hostname.
     """
     url = make_url(database_url)
     host = (url.host or "").lower()
@@ -47,10 +47,14 @@ def direct_lock_url(
         expected_host = (live_database_host or "").strip().lower()
         if required_db != DEFAULT_LIVE_DATABASE_NAME and not expected_host:
             raise ValueError("Live worker lock requires a pinned Neon hostname")
+        if expected_host and "-pooler" in expected_host:
+            raise ValueError("Live worker lock hostname must be direct, not pooled")
+        if "-pooler." in host:
+            host = host.replace("-pooler.", ".", 1)
+        elif "-pooler" in host:
+            raise ValueError("Refusing pooled PostgreSQL advisory lock connection")
         if expected_host and host != expected_host:
             raise ValueError("Live worker lock hostname does not match configured identity")
-        if "-pooler" in host:
-            raise ValueError("Refusing pooled PostgreSQL advisory lock connection")
     else:
         # Sandbox may be configured with Neon’s pooled URL; session locks
         # must instead use the matching direct endpoint.
