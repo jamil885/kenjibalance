@@ -6,12 +6,15 @@ must never run through a -pooler host. The fulfillment Session can still
 use its normal database connection and commit between pipeline stages.
 """
 from contextlib import contextmanager
+import logging
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 WORKER_LOCK_ID = 4926332107791064
 SANDBOX_DATABASE_NAME = "kenjibalance_paddle_test"
@@ -85,13 +88,19 @@ def exclusive_paddle_worker():
     try:
         with lock_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             acquired = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK_ID}))
+            if acquired:
+                logger.info("Paddle worker advisory lock acquired")
+            else:
+                logger.info("Paddle worker advisory lock busy; skipping execution")
             try:
                 yield acquired
             finally:
                 if acquired:
                     released = conn.scalar(text("SELECT pg_advisory_unlock(:key)"), {"key": WORKER_LOCK_ID})
                     if not released:
+                        logger.error("Paddle worker advisory lock release failed")
                         conn.invalidate()
                         raise RuntimeError("Paddle worker advisory lock lost; inspect Neon direct connection")
+                    logger.info("Paddle worker advisory lock released successfully")
     finally:
         lock_engine.dispose()
