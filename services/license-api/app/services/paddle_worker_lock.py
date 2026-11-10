@@ -89,9 +89,9 @@ def exclusive_paddle_worker():
         with lock_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             acquired = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK_ID}))
             if acquired:
-                logger.info("Paddle worker advisory lock acquired")
+                logger.warning("Paddle worker advisory lock acquired")
             else:
-                logger.info("Paddle worker advisory lock busy; skipping execution")
+                logger.warning("Paddle worker advisory lock busy; skipping execution")
             try:
                 yield acquired
             finally:
@@ -101,6 +101,6 @@ def exclusive_paddle_worker():
                         logger.error("Paddle worker advisory lock release failed")
                         conn.invalidate()
                         raise RuntimeError("Paddle worker advisory lock lost; inspect Neon direct connection")
-                    logger.info("Paddle worker advisory lock released successfully")
+                    logger.warning("Paddle worker advisory lock released successfully")
     finally:
         lock_engine.dispose()
