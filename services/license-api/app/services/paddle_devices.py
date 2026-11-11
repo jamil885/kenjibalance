@@ -1,7 +1,7 @@
-"""Locally managed device activation for Paddle-issued KenjiBalance licenses.
+"""Locally managed device activation for trusted local KenjiBalance licenses.
 
-A Paddle purchase becomes eligible only after another trusted component has
-verified payment and changed the license from PENDING to ACTIVE.
+Paddle licenses require verified payment before activation. Owner licenses are
+issued internally and are active without a provider purchase.
 """
 import secrets
 import uuid
@@ -22,7 +22,7 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-class PaddleDeviceService:
+class LocalDeviceService:
     def __init__(self, db: Session, settings: Settings, signer: TokenSigner):
         self.db, self.settings, self.signer = db, settings, signer
 
@@ -49,14 +49,14 @@ class PaddleDeviceService:
 
     def activate(self, row: License, *, email: str, device_digest_value: str,
                  installation_id: uuid.UUID, device_name: str, platform: str) -> dict:
-        if row.provider != "paddle" or row.status != "ACTIVE":
-            raise LicenseInvalid("Paddle license is not active")
+        if row.provider not in {"paddle", "owner"} or row.status != "ACTIVE":
+            raise LicenseInvalid("local license is not active")
         if row.email_hash != email_hash(self.settings.email_hash_pepper, email):
             raise LicenseInvalid("license email does not match")
         digest = device_hash(self.settings.device_hash_pepper, device_digest_value)
         row = self.db.scalar(select(License).where(License.id == row.id).with_for_update())
-        if row is None or row.status != "ACTIVE":
-            raise LicenseInvalid("Paddle license is not active")
+        if row is None or row.provider not in {"paddle", "owner"} or row.status != "ACTIVE":
+            raise LicenseInvalid("local license is not active")
         device = self.db.scalar(select(Device).where(
             Device.license_id == row.id, Device.device_hash == digest,
         ))
@@ -97,8 +97,8 @@ class PaddleDeviceService:
         ):
             raise LicenseInvalid("device token is invalid")
         row = self.db.get(License, device.license_id)
-        if row is None or row.provider != "paddle" or row.status != "ACTIVE":
-            raise LicenseInvalid("Paddle license is not active")
+        if row is None or row.provider not in {"paddle", "owner"} or row.status != "ACTIVE":
+            raise LicenseInvalid("local license is not active")
         token = secrets.token_urlsafe(32)
         device.device_token_hash = token_hash(token)
         device.last_seen_at = utcnow()
@@ -111,9 +111,13 @@ class PaddleDeviceService:
         ):
             raise LicenseInvalid("device token is invalid")
         row = self.db.get(License, device.license_id)
-        if row is None or row.provider != "paddle" or row.status != "ACTIVE":
-            raise LicenseInvalid("Paddle license is not active")
+        if row is None or row.provider not in {"paddle", "owner"} or row.status != "ACTIVE":
+            raise LicenseInvalid("local license is not active")
         device.status = "DEACTIVATED"
         device.deactivated_at = utcnow()
         device.last_seen_at = utcnow()
         self.db.commit()
+
+
+# Backwards-compatible import for existing Paddle call sites and tests.
+PaddleDeviceService = LocalDeviceService

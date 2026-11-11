@@ -183,7 +183,7 @@ class LicenseService:
         device_digest_hmac = device_hash(self.settings.device_hash_pepper, device_digest_value)
         existing_license = self._license_by_key(license_key)
 
-        if existing_license is not None and existing_license.provider == "paddle":
+        if existing_license is not None and existing_license.provider in {"paddle", "owner"}:
             from app.services.paddle_devices import PaddleDeviceService
             return PaddleDeviceService(self.db, self.settings, self.signer).activate(
                 existing_license, email=email, device_digest_value=device_digest_value,
@@ -353,7 +353,7 @@ class LicenseService:
         license_row = self.db.get(License, device.license_id)
         if license_row is None or license_row.status != "ACTIVE":
             raise LicenseInvalid("license is not active")
-        if license_row.provider == "paddle":
+        if license_row.provider in {"paddle", "owner"}:
             from app.services.paddle_devices import PaddleDeviceService
             return PaddleDeviceService(self.db, self.settings, self.signer).validate(
                 device, device_digest_value=device_digest_value
@@ -411,7 +411,7 @@ class LicenseService:
         license_row = self.db.get(License, device.license_id)
         if license_row is None:
             raise LicenseInvalid("license was not found")
-        if license_row.provider == "paddle":
+        if license_row.provider in {"paddle", "owner"}:
             from app.services.paddle_devices import PaddleDeviceService
             PaddleDeviceService(self.db, self.settings, self.signer).deactivate(
                 device, device_digest_value=device_digest_value
@@ -438,6 +438,8 @@ class LicenseService:
         license_row = self._license_by_key(license_key)
         if license_row is None or license_row.status != "ACTIVE":
             raise LicenseInvalid("license was not found")
+        if license_row.provider != "lemonsqueezy":
+            raise LicenseInvalid("extra-device purchases are not available for this license")
         if license_row.email_hash != email_hash(self.settings.email_hash_pepper, email):
             raise LicenseInvalid("purchase email does not match this license")
         try:
@@ -485,6 +487,8 @@ class LicenseService:
         )
         if license_row is None or license_row.status != "ACTIVE":
             raise LicenseInvalid("target license was not found")
+        if license_row.provider != "lemonsqueezy":
+            raise LicenseInvalid("extra-device orders can only update Lemon Squeezy licenses")
 
         existing_event = self.db.scalar(
             select(WebhookEvent).where(
