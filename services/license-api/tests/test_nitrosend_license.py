@@ -14,14 +14,21 @@ def test_license_message_structure_and_secret_escaping():
     assert payload["from"] == "hello@kenjinexa.nitrosend.net"
     assert payload["to"] == "buyer@example.com"
     assert "2 dispositivos" in payload["body"]
+    assert "Descargar KenjiBalance" in payload["body"]
+    assert "kenjinexa.kesug.com/kenjibalance.html" in payload["body"]
+    assert "github.com/jamil885/kenjibalance/releases/latest" in payload["body"]
+    assert "Windows" in payload["body"] and "Ubuntu/Linux" in payload["body"]
+    assert "activación" in payload["body"].lower()
     assert "<script>" not in payload["html"]
 
 
 def test_send_uses_required_idempotency_header():
     requests = []
+
     def mock(request):
         requests.append(request)
         return httpx.Response(201, json={"id": 48213})
+
     client = NitrosendLicenseClient(
         "fake-test-key",
         httpx.Client(transport=httpx.MockTransport(mock)),
