@@ -50,7 +50,7 @@ def nitrosend_license_payload(*, sender: str, recipient: str, license_key: str) 
             "válida para hasta 2 dispositivos.\n\n"
             f"Clave de licencia: {license_key}\n"
             f"Correo asociado: {recipient}\n\n"
-            "DESCARGA E INSTALACIÓN\n"
+            "Descargar KenjiBalance\n"
             f"{DOWNLOAD_URL}\n"
             "Windows: descarga y ejecuta el instalador .exe. "
             "Ubuntu/Linux: utiliza el paquete .deb o AppImage disponible en la publicación.\n\n"
