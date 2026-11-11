@@ -111,8 +111,8 @@ class LocalDeviceService:
         ):
             raise LicenseInvalid("device token is invalid")
         row = self.db.get(License, device.license_id)
-        if row is None or row.provider != "paddle" or row.status != "ACTIVE":
-            raise LicenseInvalid("Paddle license is not active")
+        if row is None or row.provider not in {"paddle", "owner"} or row.status != "ACTIVE":
+            raise LicenseInvalid("local license is not active")
         device.status = "DEACTIVATED"
         device.deactivated_at = utcnow()
         device.last_seen_at = utcnow()
