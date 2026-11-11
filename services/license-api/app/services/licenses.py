@@ -411,7 +411,7 @@ class LicenseService:
         license_row = self.db.get(License, device.license_id)
         if license_row is None:
             raise LicenseInvalid("license was not found")
-        if license_row.provider == "paddle":
+        if license_row.provider in {"paddle", "owner"}:
             from app.services.paddle_devices import PaddleDeviceService
             PaddleDeviceService(self.db, self.settings, self.signer).deactivate(
                 device, device_digest_value=device_digest_value
