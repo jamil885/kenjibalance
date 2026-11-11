@@ -218,7 +218,7 @@ class LicenseManagementService:
                 raise ProviderUnavailable(str(exc)) from exc
             if not result.deactivated:
                 raise LicenseInvalid(result.error or "device could not be deactivated")
-        elif license_row.provider != "paddle":
+        elif license_row.provider not in {"paddle", "owner"}:
             raise LicenseInvalid("unsupported license provider")
         now = utcnow()
         device.status = "DEACTIVATED"
