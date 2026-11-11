@@ -116,3 +116,5 @@ def test_owner_license_rejects_wrong_email_and_unknown_key(db, settings):
         activate(service, key, "d" * 64, email="other@example.com")
     with pytest.raises(LicenseInvalid):
         activate(service, "KB-not-a-real-key", "e" * 64)
+    with pytest.raises(LicenseInvalid, match="extra-device purchases"):
+        service.extra_device_checkout(email=EMAIL, license_key=key)
