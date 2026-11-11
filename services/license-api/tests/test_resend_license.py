@@ -13,6 +13,10 @@ def test_email_template_has_license_and_device_limit():
     assert payload["to"] == ["buyer@example.com"]
     assert "dos dispositivos" in payload["html"]
     assert "KB-abcdefghijklmnopqrstuvwxyz1234567890" in payload["html"]
+    assert "kenjinexa.kesug.com/kenjibalance.html" in payload["text"]
+    assert "github.com/jamil885/kenjibalance/releases/latest" in payload["text"]
+    assert "Windows" in payload["text"] and "Ubuntu/Linux" in payload["text"]
+    assert "activación" in payload["text"].lower()
 
 
 def test_email_template_escapes_user_input():
@@ -26,9 +30,11 @@ def test_email_template_escapes_user_input():
 
 def test_resend_client_uses_idempotency_header_without_real_network():
     seen = []
+
     def mock(request):
         seen.append(request)
         return httpx.Response(200, json={"id": "email_mock_123"})
+
     http = httpx.Client(transport=httpx.MockTransport(mock))
     adapter = ResendLicenseClient("fake-key", http)
     payload = license_email_payload(
