@@ -5,7 +5,6 @@ from cryptography.fernet import Fernet
 from sqlalchemy import select
 
 from app.models.device import Device
-from app.models.license import License
 from app.models.purchase import LicensePurchase
 from app.security.signing import TokenSigner
 from app.services.license_crypto import LicenseKeyCipher
@@ -45,7 +44,7 @@ def activate(service, key, digest, *, email=EMAIL):
 
 
 def test_owner_issuance_is_active_perpetual_and_not_a_purchase(db, settings):
-    service, row, key, paid = owner_setup(db, settings)
+    _, row, key, paid = owner_setup(db, settings)
 
     assert row.provider == "owner"
     assert row.provider_license_id.startswith("owner_")
@@ -111,7 +110,7 @@ def test_owner_license_activates_locally_and_enforces_two_devices(db, settings):
 
 
 def test_owner_license_rejects_wrong_email_and_unknown_key(db, settings):
-    service, row, key, paid = owner_setup(db, settings)
+    service, _, key, _ = owner_setup(db, settings)
 
     with pytest.raises(LicenseInvalid):
         activate(service, key, "d" * 64, email="other@example.com")
