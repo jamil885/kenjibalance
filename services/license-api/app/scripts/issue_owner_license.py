@@ -9,7 +9,6 @@ It never creates a Paddle purchase or sends an email.
 
 from getpass import getpass
 import hmac
-
 import sys
 
 from sqlalchemy.engine import make_url
@@ -19,10 +18,11 @@ EXPECTED_HOST = "ep-holy-cell-b7mvtylw.c-13.us-east-1.aws.neon.tech"
 EXPECTED_DATABASE = "neondb"
 EXPECTED_EMAIL = "dixonjamil3@gmail.com"
 CONFIRMATION = "EMITIR LICENCIA OWNER KENJIBALANCE"
+ALLOWED_SSLMODES = {"require", "verify-ca", "verify-full"}
 
 
 def validate_target(settings) -> None:
-    """Fail closed unless every production identity check matches."""
+    """Fail closed unless every production identity and transport check matches."""
     if settings.environment != "production":
         raise ValueError("Owner issuance requires ENVIRONMENT=production")
 
@@ -40,6 +40,13 @@ def validate_target(settings) -> None:
 
     if url.database != EXPECTED_DATABASE:
         raise ValueError("Database name does not match approved production")
+
+    sslmode = url.query.get("sslmode")
+    if not isinstance(sslmode, str) or sslmode.lower() not in ALLOWED_SSLMODES:
+        raise ValueError(
+            "Database connection must explicitly require SSL "
+            "(sslmode=require, verify-ca, or verify-full)"
+        )
 
     if not settings.email_hash_pepper or not settings.license_key_pepper:
         raise ValueError("Owner license hash settings are required")
@@ -60,6 +67,7 @@ def main() -> int:
     print("KenjiBalance permanent owner license issuance")
     print(f"Approved database: {EXPECTED_DATABASE}")
     print(f"Approved Neon host: {EXPECTED_HOST}")
+    print("Database transport: SSL required")
     print(f"Owner email: {email}")
     print("License: ACTIVE, perpetual, maximum 2 devices")
     print("Provider: owner (no Paddle purchase)")
