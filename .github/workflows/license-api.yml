@@ -11,6 +11,7 @@ on:
     paths:
       - "services/license-api/**"
       - ".github/workflows/license-api.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
