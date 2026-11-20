@@ -213,6 +213,43 @@ export type AccountingImportStaging = {
   rows: AccountingImportStagedRow[];
 };
 
+export type PreparedAccountingImport = {
+  fileName: string;
+  sourceFileHash: string;
+  format: "csv" | "xlsx" | "xls" | "xlsb" | "ods";
+  sheetName: string | null;
+  sourceType: AccountingImportSourceType;
+  headers: string[];
+  rows: Array<{
+    sourceRowNumber: number;
+    rawJson: string;
+    entryKey: string | null;
+    date: string | null;
+    description: string | null;
+    accountCode: string | null;
+    accountName: string | null;
+    accountType: AccountType | null;
+    normalBalance: NormalBalance | null;
+    debitMinor: number | null;
+    creditMinor: number | null;
+    balanceMinor: number | null;
+    fingerprint: string;
+    validationStatus: "valid" | "invalid" | "possible_duplicate";
+    validationMessage: string | null;
+  }>;
+};
+
+export async function previewAccountingImport(
+  filePath: string,
+  sourceType: AccountingImportSourceType,
+  mapping: AccountingImportMapping,
+  sheetName?: string | null,
+): Promise<PreparedAccountingImport> {
+  return invoke<PreparedAccountingImport>("preview_accounting_import", {
+    filePath, sourceType, mapping, sheetName: sheetName ?? null,
+  });
+}
+
 export async function stageAccountingImport(
   filePath: string,
   sourceType: AccountingImportSourceType,
