@@ -484,7 +484,7 @@ export type BankColumnMapping = {
   date: string | null; description: string | null; amount: string | null; debit: string | null; credit: string | null;
   balance: string | null; reference: string | null; decimalSeparator: DecimalSeparator | null;
 };
-export type ImportFileInspection = {
+export type BankImportFileInspection = {
   fileName: string; format: ImportFormat; availableSheets: string[]; sheetName: string | null; headers: string[]; sampleRows: string[][]; suggestedMapping: BankColumnMapping;
 };
 export type BankImportRowPreview = {
@@ -506,7 +506,7 @@ export async function listBankAccounts(organizationId: string): Promise<BankAcco
 export async function getBankAccountSummary(organizationId: string, bankAccountId: string): Promise<BankAccountSummary> { return invoke<BankAccountSummary>("get_bank_account_summary", { organizationId, bankAccountId }); }
 export async function createManualBankTransaction(command: CreateManualBankTransactionCommand): Promise<BankTransaction> { return invoke<BankTransaction>("create_manual_bank_transaction", { command }); }
 export async function listBankTransactions(organizationId: string, bankAccountId: string): Promise<BankTransaction[]> { return invoke<BankTransaction[]>("list_bank_transactions", { organizationId, bankAccountId }); }
-export async function inspectBankImportFile(filePath: string, sheetName: string | null = null): Promise<ImportFileInspection> { return invoke<ImportFileInspection>("inspect_bank_import_file", { filePath, sheetName }); }
+export async function inspectBankImportFile(filePath: string, sheetName: string | null = null): Promise<BankImportFileInspection> { return invoke<BankImportFileInspection>("inspect_bank_import_file", { filePath, sheetName }); }
 export async function previewBankImport(command: PreviewBankImportFileCommand): Promise<BankImportPreview> { return invoke<BankImportPreview>("preview_bank_import", { command }); }
 export async function confirmBankImport(organizationId: string, batchId: string, selectedRowIds: string[], createdBy: string): Promise<BankTransaction[]> { return invoke<BankTransaction[]>("confirm_bank_import", { command: { organizationId, batchId, selectedRowIds, createdBy } }); }
 export async function listBankMatchCandidates(organizationId: string, bankTransactionId: string): Promise<MatchCandidate[]> { return invoke<MatchCandidate[]>("list_bank_match_candidates", { organizationId, bankTransactionId }); }
