@@ -18,7 +18,7 @@ use ledgeria_banking_application::{
 };
 use ledgeria_banking_domain::{BankAccount, BankAccountSummary, BankTransaction, MatchCandidate, Reconciliation};
 use ledgeria_importing_application::ImportingService;
-use ledgeria_importing_domain::{BankColumnMapping, ImportFileInspection};
+use ledgeria_importing_domain::{AccountingImportFileInspection, AccountingImportSourceType, BankColumnMapping, ImportFileInspection};
 use ledgeria_operations_application::{
     CreatePayableCommand, CreateReceivableCommand, OperationsService, PartyCommand,
     RecordDepreciationCommand, RecordEquityMovementCommand, RecordOperationCommand,
@@ -449,8 +449,8 @@ fn inspect_bank_import_file(file_path: String, sheet_name: Option<String>) -> Re
 }
 
 #[tauri::command]
-fn inspect_accounting_import_file(file_path: String, sheet_name: Option<String>) -> Result<ImportFileInspection, String> {
-    ImportingService.inspect(&file_path, sheet_name.as_deref()).map_err(|e| e.to_string())
+fn inspect_accounting_import_file(file_path: String, sheet_name: Option<String>, source_type: AccountingImportSourceType) -> Result<AccountingImportFileInspection, String> {
+    ImportingService.suggest_accounting_mapping(&file_path, sheet_name.as_deref(), source_type).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
