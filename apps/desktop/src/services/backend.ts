@@ -13,6 +13,23 @@ export type FoundationStatus = {
   reliabilityEngine: "phase_7";
 };
 
+export type AccountingImportSourceType = "general_journal" | "general_ledger" | "trial_balance" | "chart_of_accounts";
+
+export type AccountingImportMapping = {
+  entryKey: string | null;
+  date: string | null;
+  description: string | null;
+  accountCode: string | null;
+  accountName: string | null;
+  accountType: string | null;
+  normalBalance: string | null;
+  debit: string | null;
+  credit: string | null;
+  balance: string | null;
+  decimalSeparator: "dot" | "comma" | null;
+  dateOrder: "dmy" | "mdy" | "ymd" | null;
+};
+
 export type ImportFileInspection = {
   fileName: string;
   format: "csv" | "xlsx" | "xls" | "xlsb" | "ods";
@@ -25,6 +42,10 @@ export type ImportFileInspection = {
     debit: string | null; credit: string | null; balance: string | null;
     reference: string | null; decimalSeparator: "dot" | "comma" | null;
   };
+};
+
+export type AccountingImportFileInspection = Omit<ImportFileInspection, "suggestedMapping"> & {
+  suggestedMapping: AccountingImportMapping;
 };
 
 export type LocalWorkspace = {
@@ -159,8 +180,8 @@ export async function getFoundationStatus(): Promise<FoundationStatus> {
   return invoke<FoundationStatus>("get_foundation_status");
 }
 
-export async function inspectAccountingImportFile(filePath: string, sheetName?: string | null): Promise<ImportFileInspection> {
-  return invoke<ImportFileInspection>("inspect_accounting_import_file", { filePath, sheetName: sheetName ?? null });
+export async function inspectAccountingImportFile(filePath: string, sourceType: AccountingImportSourceType, sheetName?: string | null): Promise<AccountingImportFileInspection> {
+  return invoke<AccountingImportFileInspection>("inspect_accounting_import_file", { filePath, sheetName: sheetName ?? null, sourceType });
 }
 
 export async function getLocalWorkspace(): Promise<LocalWorkspace | null> {
