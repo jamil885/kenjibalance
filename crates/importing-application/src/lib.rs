@@ -2,7 +2,7 @@ use std::{fs, path::{Path, PathBuf}};
 
 use calamine::{open_workbook_auto, Reader};
 use csv::ReaderBuilder;
-use ledgeria_importing_domain::{suggest_bank_mapping, BankColumnMapping, ImportFileInspection, ImportFormat, NormalizedBankRow, ParsedTable, normalize_bank_table, AccountingImportMapping, AccountingImportSourceType, NormalizedAccountingImportRow, suggest_accounting_mapping, normalize_accounting_table};
+use ledgeria_importing_domain::{suggest_bank_mapping, BankColumnMapping, ImportFileInspection, ImportFormat, NormalizedBankRow, ParsedTable, normalize_bank_table, AccountingImportFileInspection, AccountingImportMapping, AccountingImportSourceType, NormalizedAccountingImportRow, suggest_accounting_mapping, normalize_accounting_table};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -49,12 +49,11 @@ impl ImportingService {
         let file_name=file_name(path); let suggested_mapping=suggest_bank_mapping(&table.headers);
         Ok(ImportFileInspection{file_name,format:table.format,available_sheets:sheets,sheet_name:table.sheet_name.clone(),headers:table.headers.clone(),sample_rows:table.rows.iter().take(8).cloned().collect(),suggested_mapping})
     }
-    pub fn suggest_accounting_mapping(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType) -> Result<(ImportFileInspection, AccountingImportMapping), ImportApplicationError> {
+    pub fn suggest_accounting_mapping(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType) -> Result<AccountingImportFileInspection, ImportApplicationError> {
         let path = Path::new(path);
         let (table, sheets) = parse_table(path, sheet_name)?;
         let mapping = suggest_accounting_mapping(&table.headers, source_type);
-        let inspection = ImportFileInspection { file_name: file_name(path), format: table.format, available_sheets: sheets, sheet_name: table.sheet_name.clone(), headers: table.headers.clone(), sample_rows: table.rows.iter().take(8).cloned().collect(), suggested_mapping: suggest_bank_mapping(&table.headers) };
-        Ok((inspection, mapping))
+        Ok(AccountingImportFileInspection { file_name: file_name(path), format: table.format, available_sheets: sheets, sheet_name: table.sheet_name.clone(), headers: table.headers.clone(), sample_rows: table.rows.iter().take(8).cloned().collect(), suggested_mapping: mapping })
     }
     pub fn prepare_accounting_import(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType, mapping: &AccountingImportMapping) -> Result<PreparedAccountingImport, ImportApplicationError> {
         let path = Path::new(path);
