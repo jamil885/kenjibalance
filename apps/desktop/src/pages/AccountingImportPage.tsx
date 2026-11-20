@@ -1,21 +1,18 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { inspectAccountingImportFile, type ImportFileInspection } from "../services/backend";
+import { inspectAccountingImportFile, type AccountingImportFileInspection, type AccountingImportSourceType } from "../services/backend";
 
 const sourceTypes = [
   ["general_ledger", "Libro mayor"],
   ["general_journal", "Diario general"],
   ["trial_balance", "Balance de comprobación"],
   ["chart_of_accounts", "Catálogo de cuentas"],
-  ["receivables", "Cuentas por cobrar"],
-  ["payables", "Cuentas por pagar"],
-  ["fixed_assets", "Activos fijos"],
 ] as const;
 
 export function AccountingImportPage() {
-  const [sourceType, setSourceType] = useState<string>("general_ledger");
+  const [sourceType, setSourceType] = useState<AccountingImportSourceType>("general_ledger");
   const [filePath, setFilePath] = useState<string | null>(null);
-  const [inspection, setInspection] = useState<ImportFileInspection | null>(null);
+  const [inspection, setInspection] = useState<AccountingImportFileInspection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +32,7 @@ export function AccountingImportPage() {
     setBusy(true);
     setError(null);
     try {
-      const result = await inspectAccountingImportFile(path, sheetName);
+      const result = await inspectAccountingImportFile(path, sourceType, sheetName);
       setInspection(result);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
