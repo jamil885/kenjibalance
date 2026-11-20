@@ -232,6 +232,10 @@ fn normalize_key(value: &str) -> String {
         .collect()
 }
 
+fn has(value: &str, candidates: &[&str]) -> bool {
+    candidates.iter().any(|candidate| value.contains(&normalize_key(candidate)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{suggest_accounting_mapping, AccountingImportSourceType};
@@ -273,10 +277,4 @@ mod tests {
         assert_eq!(mapping.account_type.as_deref(), Some("Tipo"));
         assert_eq!(mapping.normal_balance.as_deref(), Some("Naturaleza"));
     }
-}
-
-
-
-fn has(value: &str, candidates: &[&str]) -> bool {
-    candidates.iter().any(|candidate| value.contains(&normalize_key(candidate)))
 }
