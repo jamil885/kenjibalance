@@ -213,7 +213,63 @@ fn parse_normal_balance(value: &str) -> Option<NormalBalance> {
 }
 
 fn normalize_key(value: &str) -> String {
-    value.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+    value
+        .to_lowercase()
+        .chars()
+        .filter_map(|character| match character {
+            'á' | 'à' | 'ä' => Some('a'),
+            'é' | 'è' | 'ë' => Some('e'),
+            'í' | 'ì' | 'ï' => Some('i'),
+            'ó' | 'ò' | 'ö' => Some('o'),
+            'ú' | 'ù' | 'ü' => Some('u'),
+            'ñ' => Some('n'),
+            character if character.is_alphanumeric() => Some(character),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{suggest_accounting_mapping, AccountingImportSourceType};
+
+    #[test]
+    fn recognizes_accented_spanish_accounting_headers() {
+        let headers = vec![
+            "N.º de asiento".to_owned(),
+            "Fecha".to_owned(),
+            "Código de cuenta".to_owned(),
+            "Descripción".to_owned(),
+            "Débito".to_owned(),
+            "Crédito".to_owned(),
+        ];
+
+        let mapping = suggest_accounting_mapping(&headers, AccountingImportSourceType::GeneralJournal);
+
+        assert_eq!(mapping.entry_key.as_deref(), Some("N.º de asiento"));
+        assert_eq!(mapping.date.as_deref(), Some("Fecha"));
+        assert_eq!(mapping.account_code.as_deref(), Some("Código de cuenta"));
+        assert_eq!(mapping.description.as_deref(), Some("Descripción"));
+        assert_eq!(mapping.debit.as_deref(), Some("Débito"));
+        assert_eq!(mapping.credit.as_deref(), Some("Crédito"));
+    }
+
+    #[test]
+    fn maps_chart_of_accounts_columns_independently() {
+        let headers = vec![
+            "Código".to_owned(),
+            "Nombre de cuenta".to_owned(),
+            "Tipo".to_owned(),
+            "Naturaleza".to_owned(),
+        ];
+
+        let mapping = suggest_accounting_mapping(&headers, AccountingImportSourceType::ChartOfAccounts);
+
+        assert_eq!(mapping.account_code.as_deref(), Some("Código"));
+        assert_eq!(mapping.account_name.as_deref(), Some("Nombre de cuenta"));
+        assert_eq!(mapping.account_type.as_deref(), Some("Tipo"));
+        assert_eq!(mapping.normal_balance.as_deref(), Some("Naturaleza"));
+    }
 }
 
 fn has(value: &str, candidates: &[&str]) -> bool {
