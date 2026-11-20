@@ -2,7 +2,7 @@ use std::{fs, path::{Path, PathBuf}};
 
 use calamine::{open_workbook_auto, Reader};
 use csv::ReaderBuilder;
-use ledgeria_importing_domain::{suggest_bank_mapping, BankColumnMapping, ImportFileInspection, ImportFormat, NormalizedBankRow, ParsedTable, normalize_bank_table};
+use ledgeria_importing_domain::{suggest_bank_mapping, BankColumnMapping, ImportFileInspection, ImportFormat, NormalizedBankRow, ParsedTable, normalize_bank_table, AccountingImportMapping, AccountingImportSourceType, NormalizedAccountingImportRow, suggest_accounting_mapping, normalize_accounting_table};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -29,6 +29,18 @@ pub struct PreparedBankImport {
     pub file_name:String, pub source_file_hash:String, pub format:ImportFormat, pub sheet_name:Option<String>, pub rows:Vec<NormalizedBankRow>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedAccountingImport {
+    pub file_name: String,
+    pub source_file_hash: String,
+    pub format: ImportFormat,
+    pub sheet_name: Option<String>,
+    pub source_type: AccountingImportSourceType,
+    pub headers: Vec<String>,
+    pub rows: Vec<NormalizedAccountingImportRow>,
+}
+
 #[derive(Default)]
 pub struct ImportingService;
 impl ImportingService {
@@ -37,7 +49,7 @@ impl ImportingService {
         let file_name=file_name(path); let suggested_mapping=suggest_bank_mapping(&table.headers);
         Ok(ImportFileInspection{file_name,format:table.format,available_sheets:sheets,sheet_name:table.sheet_name.clone(),headers:table.headers.clone(),sample_rows:table.rows.iter().take(8).cloned().collect(),suggested_mapping})
     }
-    pub fn prepare_bank_import(&self,path:&str,sheet_name:Option<&str>,mapping:&BankColumnMapping)->Result<PreparedBankImport,ImportApplicationError>{
+    pub fn suggest_accounting_mapping(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType) -> Result<(ImportFileInspection, AccountingImportMapping), ImportApplicationError> {\n        let path = Path::new(path);\n        let (table, sheets) = parse_table(path, sheet_name)?;\n        let mapping = suggest_accounting_mapping(&table.headers, source_type);\n        let inspection = ImportFileInspection { file_name: file_name(path), format: table.format, available_sheets: sheets, sheet_name: table.sheet_name.clone(), headers: table.headers.clone(), sample_rows: table.rows.iter().take(8).cloned().collect(), suggested_mapping: suggest_bank_mapping(&table.headers) };\n        Ok((inspection, mapping))\n    }\n    pub fn prepare_accounting_import(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType, mapping: &AccountingImportMapping) -> Result<PreparedAccountingImport, ImportApplicationError> {\n        let path = Path::new(path);\n        let bytes = fs::read(path)?;\n        let source_file_hash = format!("{:x}", Sha256::digest(&bytes));\n        let (table, _) = parse_table(path, sheet_name)?;\n        let rows = normalize_accounting_table(&table, mapping, source_type);\n        Ok(PreparedAccountingImport { file_name: file_name(path), source_file_hash, format: table.format, sheet_name: table.sheet_name.clone(), source_type, headers: table.headers, rows })\n    }\n    pub fn prepare_bank_import(&self,path:&str,sheet_name:Option<&str>,mapping:&BankColumnMapping)->Result<PreparedBankImport,ImportApplicationError>{
         let path=Path::new(path); let bytes=fs::read(path)?; let hash=format!("{:x}",Sha256::digest(&bytes));
         let (table,_)=parse_table(path,sheet_name)?; let rows=normalize_bank_table(&table,mapping);
         Ok(PreparedBankImport{file_name:file_name(path),source_file_hash:hash,format:table.format,sheet_name:table.sheet_name.clone(),rows})
