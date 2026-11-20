@@ -449,6 +449,11 @@ fn inspect_bank_import_file(file_path: String, sheet_name: Option<String>) -> Re
 }
 
 #[tauri::command]
+fn inspect_accounting_import_file(file_path: String, sheet_name: Option<String>) -> Result<ImportFileInspection, String> {
+    ImportingService.inspect(&file_path, sheet_name.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn preview_bank_import(command: PreviewBankImportFileCommand, state: State<'_, AppState>) -> Result<BankImportPreview, String> {
     let prepared = ImportingService
         .prepare_bank_import(&command.file_path, command.sheet_name.as_deref(), &command.mapping)
@@ -699,6 +704,7 @@ pub fn run() {
             create_manual_bank_transaction,
             list_bank_transactions,
             inspect_bank_import_file,
+            inspect_accounting_import_file,
             preview_bank_import,
             confirm_bank_import,
             list_bank_match_candidates,
