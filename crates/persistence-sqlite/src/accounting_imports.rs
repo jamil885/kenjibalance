@@ -148,7 +148,7 @@ fn validate_rows(
     rows: &mut [NormalizedAccountingImportRow],
 ) -> Result<(), String> {
     let mut seen = HashSet::new();
-    let mut group_totals: HashMap<String, (i64,i64,HashSet<String>,HashSet<String>)> = HashMap::new();
+    let mut group_totals: HashMap<String, (i64,i64,HashSet<String>,usize,bool)> = HashMap::new();
     for row in rows.iter_mut() {
         let mut errors = row.validation_message.clone().unwrap_or_default();
         let mut append_error = |message: &str| {
@@ -187,12 +187,15 @@ fn validate_rows(
                         ).map_err(db_error)?;
                         if !open_period { append_error("la fecha no pertenece a un período contable abierto"); }
                     }
+                    if row.debit_minor == Some(0) && row.credit_minor == Some(0) {
+                        append_error("la línea no puede tener débito y crédito en cero");
+                    }
                     if let (Some(key),Some(debit),Some(credit),Some(date)) = (row.entry_key.as_deref(),row.debit_minor,row.credit_minor,row.date.as_deref()) {
-                        let group = group_totals.entry(key.to_owned()).or_insert((0,0,HashSet::new(),HashSet::new()));
-                        group.0 = group.0.saturating_add(debit);
-                        group.1 = group.1.saturating_add(credit);
+                        let group = group_totals.entry(key.to_owned()).or_insert((0,0,HashSet::new(),0,false));
+                        if let Some(total) = group.0.checked_add(debit) { group.0 = total; } else { group.4 = true; }
+                        if let Some(total) = group.1.checked_add(credit) { group.1 = total; } else { group.4 = true; }
                         group.2.insert(date.to_owned());
-                        if let Some(code) = row.account_code.as_ref() { group.3.insert(code.clone()); }
+                        group.3 += 1;
                     }
                 }
             }
@@ -218,10 +221,11 @@ fn validate_rows(
         }
     }
     if matches!(source, AccountingImportSourceType::GeneralJournal | AccountingImportSourceType::GeneralLedger) {
-        for (key,(debit,credit,dates,accounts)) in group_totals {
-            let message = if dates.len()!=1 { Some("el asiento contiene fechas distintas") }
-                else if accounts.len()<2 { Some("el asiento debe afectar al menos dos cuentas") }
-                else if debit!=credit { Some("el asiento no está cuadrado: débitos y créditos difieren") }
+        for (key,(debit,credit,dates,line_count,overflow)) in group_totals {
+            let message = if overflow { Some("el importe total del asiento excede el límite permitido") }
+                else if dates.len()!=1 { Some("el asiento contiene fechas distintas") }
+                else if line_count<2 { Some("el asiento debe contener al menos dos líneas") }
+                else if debit<=0 || debit!=credit { Some("el asiento no está cuadrado: débitos y créditos deben ser iguales y mayores que cero") }
                 else { None };
             if let Some(message) = message {
                 for row in rows.iter_mut().filter(|row| row.entry_key.as_deref()==Some(key.as_str())) {
