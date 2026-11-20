@@ -148,6 +148,7 @@ fn validate_rows(
     rows: &mut [NormalizedAccountingImportRow],
 ) -> Result<(), String> {
     let mut seen = HashSet::new();
+    let mut seen_account_codes = HashSet::new();
     let mut group_totals: HashMap<String, (i64,i64,HashSet<String>,usize,bool)> = HashMap::new();
     for row in rows.iter_mut() {
         let mut errors = row.validation_message.clone().unwrap_or_default();
@@ -201,6 +202,9 @@ fn validate_rows(
             }
             AccountingImportSourceType::ChartOfAccounts => {
                 if let Some(code) = row.account_code.as_deref() {
+                    if !seen_account_codes.insert(code.to_owned()) {
+                        append_error("el código de cuenta está repetido dentro del archivo");
+                    }
                     let exists: bool = transaction.query_row(
                         "SELECT EXISTS(SELECT 1 FROM accounts WHERE organization_id=?1 AND code=?2)",
                         params![organization_id,code], |record| record.get(0)
