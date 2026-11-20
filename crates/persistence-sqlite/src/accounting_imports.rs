@@ -125,8 +125,9 @@ impl SqliteAccountingImportRepository {
         let mut statement = connection.prepare(
             "SELECT id,organization_id,source_type,original_name,source_sha256,status,total_rows,valid_rows,invalid_rows,duplicate_rows,created_at FROM accounting_import_batches WHERE organization_id=?1 ORDER BY created_at DESC"
         ).map_err(db_error)?;
-        statement.query_map(params![organization_id], batch_from_row).map_err(db_error)?
-            .collect::<Result<Vec<_>,_>>().map_err(db_error)
+        let batches = statement.query_map(params![organization_id], batch_from_row).map_err(db_error)?
+            .collect::<Result<Vec<_>,_>>().map_err(db_error)?;
+        Ok(batches)
     }
 
     pub fn abort(&self, organization_id: &str, batch_id: &str) -> Result<(), String> {
@@ -154,11 +155,16 @@ fn validate_rows(
             if !errors.is_empty() { errors.push_str("; "); }
             errors.push_str(message);
         };
-        if let Some(fingerprint) = Some(row.fingerprint.as_str()).filter(|value| !value.is_empty()) {
-            if !seen.insert(fingerprint.to_owned()) {
-                row.validation_status = ledgeria_importing_domain::ImportRowStatus::PossibleDuplicate;
-                append_error("movimiento duplicado dentro del mismo archivo");
+        let mut duplicate = false;
+        if !row.fingerprint.is_empty() {
+            if !seen.insert(row.fingerprint.clone()) {
+                duplicate = true;
             }
+            let exists_in_other_batch: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM accounting_import_rows r JOIN accounting_import_batches b ON b.id=r.batch_id WHERE b.organization_id=?1 AND r.fingerprint=?2 AND b.status IN ('staged','validated','confirmed'))",
+                params![organization_id,row.fingerprint], |record| record.get(0)
+            ).map_err(db_error)?;
+            duplicate |= exists_in_other_batch;
         }
         match source {
             AccountingImportSourceType::GeneralJournal | AccountingImportSourceType::GeneralLedger | AccountingImportSourceType::TrialBalance => {
@@ -203,7 +209,10 @@ fn validate_rows(
         if !errors.is_empty() {
             row.validation_status = ledgeria_importing_domain::ImportRowStatus::Invalid;
             row.validation_message = Some(errors);
-        } else if row.validation_status != ledgeria_importing_domain::ImportRowStatus::PossibleDuplicate {
+        } else if duplicate {
+            row.validation_status = ledgeria_importing_domain::ImportRowStatus::PossibleDuplicate;
+            row.validation_message = Some("movimiento duplicado en este archivo o en otro lote activo".to_owned());
+        } else {
             row.validation_status = ledgeria_importing_domain::ImportRowStatus::Valid;
             row.validation_message = None;
         }
