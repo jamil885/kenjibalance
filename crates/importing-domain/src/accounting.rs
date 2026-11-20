@@ -179,10 +179,13 @@ pub fn normalize_accounting_table(
 }
 
 fn normalize_date(value: &str, order: ImportDateOrder) -> Option<String> {
-    if let Some(iso) = parse_date(value) {
-        if order == ImportDateOrder::Dmy || value.contains('-') && value.len() == 10 && value.as_bytes().first().map(u8::is_ascii_digit) == Some(true) {
-            return Some(iso);
-        }
+    if let Some(iso) = parse_date(value)
+        && (order == ImportDateOrder::Dmy
+            || value.contains('-')
+                && value.len() == 10
+                && value.as_bytes().first().map(u8::is_ascii_digit) == Some(true))
+    {
+        return Some(iso);
     }
     let parts = value.split(['/', '-', '.']).collect::<Vec<_>>();
     if parts.len() != 3 { return None; }
