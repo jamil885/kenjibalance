@@ -89,6 +89,5 @@ fn parse_spreadsheet(path:&Path,format:ImportFormat,sheet_name:Option<&str>)->Re
     let rows=iter.map(|row|row.iter().map(|c|c.to_string().trim().to_owned()).collect()).collect();
     Ok((ParsedTable{format,sheet_name:Some(selected),headers,rows},sheets))
 }
-fn detect_delimiter(bytes:&[u8])->u8{let first=bytes.split(|b|*b==b'
-').next().unwrap_or(bytes);[(b',',first.iter().filter(|b|**b==b',').count()),(b';',first.iter().filter(|b|**b==b';').count()),(b'\t',first.iter().filter(|b|**b==b'\t').count())].into_iter().max_by_key(|(_,n)|*n).map(|(d,_)|d).unwrap_or(b',')}
+fn detect_delimiter(bytes:&[u8])->u8{let end=bytes.iter().position(|b|*b==b'\n').unwrap_or(bytes.len());let first=&bytes[..end];[(b',',first.iter().filter(|b|**b==b',').count()),(b';',first.iter().filter(|b|**b==b';').count()),(b'\t',first.iter().filter(|b|**b==b'\t').count())].into_iter().max_by_key(|(_,n)|*n).map(|(d,_)|d).unwrap_or(b',')}
 fn file_name(path:&Path)->String{path.file_name().and_then(|v|v.to_str()).map(str::to_owned).unwrap_or_else(||PathBuf::from(path).display().to_string())}
