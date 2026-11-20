@@ -17,7 +17,7 @@ use ledgeria_banking_application::{
     StartReconciliationCommand,
 };
 use ledgeria_banking_domain::{BankAccount, BankAccountSummary, BankTransaction, MatchCandidate, Reconciliation};
-use ledgeria_importing_application::ImportingService;
+use ledgeria_importing_application::{ImportingService, PreparedAccountingImport};
 use ledgeria_importing_domain::{AccountingImportFileInspection, AccountingImportMapping, AccountingImportSourceType, BankColumnMapping, ImportFileInspection};
 use ledgeria_operations_application::{
     CreatePayableCommand, CreateReceivableCommand, OperationsService, PartyCommand,
@@ -454,6 +454,18 @@ fn inspect_accounting_import_file(file_path: String, sheet_name: Option<String>,
 }
 
 #[tauri::command]
+fn preview_accounting_import(
+    file_path: String,
+    sheet_name: Option<String>,
+    source_type: AccountingImportSourceType,
+    mapping: AccountingImportMapping,
+) -> Result<PreparedAccountingImport, String> {
+    ImportingService
+        .prepare_accounting_import(&file_path, sheet_name.as_deref(), source_type, &mapping)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn stage_accounting_import(
     file_path: String,
     sheet_name: Option<String>,
@@ -758,6 +770,7 @@ pub fn run() {
             list_bank_transactions,
             inspect_bank_import_file,
             inspect_accounting_import_file,
+            preview_accounting_import,
             stage_accounting_import,
             get_accounting_import_staging,
             list_accounting_import_batches,
