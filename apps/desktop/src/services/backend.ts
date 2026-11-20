@@ -13,6 +13,20 @@ export type FoundationStatus = {
   reliabilityEngine: "phase_7";
 };
 
+export type ImportFileInspection = {
+  fileName: string;
+  format: "csv" | "xlsx" | "xls" | "xlsb" | "ods";
+  availableSheets: string[];
+  sheetName: string | null;
+  headers: string[];
+  sampleRows: string[][];
+  suggestedMapping: {
+    date: string | null; description: string | null; amount: string | null;
+    debit: string | null; credit: string | null; balance: string | null;
+    reference: string | null; decimalSeparator: "dot" | "comma" | null;
+  };
+};
+
 export type LocalWorkspace = {
   userId: string;
   organizationId: string;
@@ -143,6 +157,10 @@ export type ReportRange = {
 
 export async function getFoundationStatus(): Promise<FoundationStatus> {
   return invoke<FoundationStatus>("get_foundation_status");
+}
+
+export async function inspectAccountingImportFile(filePath: string, sheetName?: string | null): Promise<ImportFileInspection> {
+  return invoke<ImportFileInspection>("inspect_accounting_import_file", { filePath, sheetName: sheetName ?? null });
 }
 
 export async function getLocalWorkspace(): Promise<LocalWorkspace | null> {
