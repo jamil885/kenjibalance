@@ -47,6 +47,18 @@ pub struct AccountingImportMapping {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AccountingImportFileInspection {
+    pub file_name: String,
+    pub format: crate::ImportFormat,
+    pub available_sheets: Vec<String>,
+    pub sheet_name: Option<String>,
+    pub headers: Vec<String>,
+    pub sample_rows: Vec<Vec<String>>,
+    pub suggested_mapping: AccountingImportMapping,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NormalizedAccountingImportRow {
     pub source_row_number: i64,
     pub raw_json: String,
