@@ -61,7 +61,7 @@ export function AccountingImportPage() {
           <h3>1. Selecciona el tipo de información</h3>
           <p>Indica qué representa el archivo. Esta selección orientará las reglas de validación de la siguiente etapa.</p>
           <label className="field" htmlFor="accounting-import-type">Tipo de documento</label>
-          <select id="accounting-import-type"  value={sourceType} onChange={(event) => setSourceType(event.target.value)}>
+          <select id="accounting-import-type"  value={sourceType} onChange={(event) => setSourceType(event.target.value as AccountingImportSourceType)}>
             {sourceTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
