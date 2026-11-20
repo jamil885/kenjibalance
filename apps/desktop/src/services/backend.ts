@@ -184,6 +184,60 @@ export async function inspectAccountingImportFile(filePath: string, sourceType: 
   return invoke<AccountingImportFileInspection>("inspect_accounting_import_file", { filePath, sheetName: sheetName ?? null, sourceType });
 }
 
+export type AccountingImportBatch = {
+  id: string;
+  organizationId: string;
+  sourceType: string;
+  fileName: string;
+  sourceFileHash: string;
+  status: string;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  duplicateRows: number;
+  createdAt: string;
+};
+
+export type AccountingImportStagedRow = {
+  id: string;
+  sourceRowNumber: number;
+  rawJson: string;
+  normalizedJson: string;
+  fingerprint: string | null;
+  validationStatus: "valid" | "invalid" | "possible_duplicate";
+  validationMessage: string | null;
+};
+
+export type AccountingImportStaging = {
+  batch: AccountingImportBatch;
+  rows: AccountingImportStagedRow[];
+};
+
+export async function stageAccountingImport(
+  filePath: string,
+  sourceType: AccountingImportSourceType,
+  mapping: AccountingImportMapping,
+  organizationId: string,
+  createdBy: string,
+  sheetName?: string | null,
+): Promise<AccountingImportStaging> {
+  return invoke<AccountingImportStaging>("stage_accounting_import", {
+    filePath, sourceType, mapping, organizationId, createdBy, sheetName: sheetName ?? null,
+  });
+}
+
+export async function getAccountingImportStaging(organizationId: string, batchId: string): Promise<AccountingImportStaging> {
+  return invoke<AccountingImportStaging>("get_accounting_import_staging", { organizationId, batchId });
+}
+
+export async function listAccountingImportBatches(organizationId: string): Promise<AccountingImportBatch[]> {
+  return invoke<AccountingImportBatch[]>("list_accounting_import_batches", { organizationId });
+}
+
+export async function abortAccountingImport(organizationId: string, batchId: string): Promise<void> {
+  return invoke<void>("abort_accounting_import", { organizationId, batchId });
+}
+
 export async function getLocalWorkspace(): Promise<LocalWorkspace | null> {
   return invoke<LocalWorkspace | null>("get_local_workspace");
 }
