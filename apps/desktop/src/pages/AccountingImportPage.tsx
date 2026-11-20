@@ -49,8 +49,8 @@ export function AccountingImportPage() {
     : 0;
 
   return (
-    <div className="page-stack">
-      <section className="page-heading">
+    <div className="accounting-page banking-page">
+      <section className="banking-header panel">
         <div>
           <p className="section-kicker">Migración de datos</p>
           <h2>Importación contable</h2>
@@ -59,12 +59,12 @@ export function AccountingImportPage() {
         <span className="phase-badge">Importación · Fase 1</span>
       </section>
 
-      <section className="panel page-stack">
+      <section className="panel form-panel page-stack">
         <div>
           <h3>1. Selecciona el tipo de información</h3>
           <p>Indica qué representa el archivo. Esta selección orientará las reglas de validación de la siguiente etapa.</p>
-          <label className="field-label" htmlFor="accounting-import-type">Tipo de documento</label>
-          <select id="accounting-import-type" className="field-input" value={sourceType} onChange={(event) => setSourceType(event.target.value)}>
+          <label className="field" htmlFor="accounting-import-type">Tipo de documento</label>
+          <select id="accounting-import-type"  value={sourceType} onChange={(event) => setSourceType(event.target.value)}>
             {sourceTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
@@ -72,20 +72,20 @@ export function AccountingImportPage() {
         <div>
           <h3>2. Selecciona el archivo</h3>
           <p>Formatos compatibles en esta etapa: Excel (XLSX, XLS, XLSM, XLSB), ODS y CSV.</p>
-          <button className="button button-primary" type="button" onClick={() => void chooseFile()} disabled={busy}>
+          <button className="secondary-button" type="button" onClick={() => void chooseFile()} disabled={busy}>
             {busy ? "Analizando archivo…" : "Seleccionar archivo"}
           </button>
           {filePath && <p className="muted-text">{filePath.split(/[\\/]/).pop()}</p>}
         </div>
       </section>
 
-      {error && <div className="notice notice-error" role="alert">{error}</div>}
+      {error && <div className="inline-alert inline-alert--error" role="alert">{error}</div>}
 
       {inspection && (
-        <section className="panel page-stack">
+        <section className="panel table-panel page-stack">
           <div>
             <h3>3. Revisión del contenido</h3>
-            <p>Archivo: <strong>{inspection.fileName}</strong> · Formato: {inspection.format.toUpperCase()} · {inspection.headers.length} columnas detectadas.</p>
+            <p>Tipo: {sourceTypes.find(([value]) => value === sourceType)?.[1]} · Archivo: <strong>{inspection.fileName}</strong> · Formato: {inspection.format.toUpperCase()} · {inspection.headers.length} columnas detectadas.</p>
             <p>{mappedFields} campos sugeridos automáticamente. Revisa las cabeceras antes de continuar.</p>
           </div>
 
