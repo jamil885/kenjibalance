@@ -4,6 +4,7 @@ mod banking;
 mod reporting;
 mod fiscal;
 mod reliability;
+mod accounting_imports;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ pub use banking::SqliteBankingRepository;
 pub use reporting::SqliteReportingRepository;
 pub use fiscal::SqliteFiscalRepository;
 pub use reliability::SqliteReliabilityRepository;
+pub use accounting_imports::{AccountingImportBatch, AccountingImportStagedRow, AccountingImportStaging, SqliteAccountingImportRepository, StageAccountingImportCommand};
 
 const FOUNDATION_MIGRATION: &str = include_str!("../../../database/migrations/0001_foundation.sql");
 const ACCOUNTING_MIGRATION: &str = include_str!("../../../database/migrations/0002_accounting_engine.sql");
