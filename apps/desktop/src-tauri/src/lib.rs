@@ -465,6 +465,8 @@ fn preview_accounting_import(
         .map_err(|error| error.to_string())
 }
 
+// Tauri commands expose each input as a named invoke argument; keep this boundary explicit.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn stage_accounting_import(
     file_path: String,
