@@ -9,7 +9,7 @@ use ledgeria_accounting_application::{
     CreatePeriodCommand, LedgerQuery, ReportRange, ReverseJournalEntryCommand, UpdateAccountCommand,
 };
 use ledgeria_accounting_domain::{Account, AccountingPeriod, GeneralLedgerReport, JournalEntry, TrialBalanceRow};
-use ledgeria_persistence_sqlite::{AccountingImportStaging, Database, LocalWorkspace, SqliteAccountingImportRepository, StageAccountingImportCommand, SqliteAccountingRepository, SqliteBankingRepository, SqliteOperationsRepository, SqliteReportingRepository, SqliteFiscalRepository, SqliteReliabilityRepository};
+use ledgeria_persistence_sqlite::{AccountingImportConfirmation, AccountingImportStaging, Database, LocalWorkspace, SqliteAccountingImportRepository, StageAccountingImportCommand, SqliteAccountingRepository, SqliteBankingRepository, SqliteOperationsRepository, SqliteReportingRepository, SqliteFiscalRepository, SqliteReliabilityRepository};
 use ledgeria_shared_kernel::APP_NAME;
 use ledgeria_banking_application::{
     BankImportPreview, BankingService, ConfirmBankImportCommand, CreateBankAccountCommand,
@@ -525,6 +525,17 @@ fn abort_accounting_import(
 }
 
 #[tauri::command]
+fn confirm_accounting_import(
+    organization_id: String,
+    batch_id: String,
+    confirmed_by: String,
+    state: State<'_, AppState>,
+) -> Result<AccountingImportConfirmation, String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone())
+        .confirm(&organization_id, &batch_id, &confirmed_by)
+}
+
+#[tauri::command]
 fn preview_bank_import(command: PreviewBankImportFileCommand, state: State<'_, AppState>) -> Result<BankImportPreview, String> {
     let prepared = ImportingService
         .prepare_bank_import(&command.file_path, command.sheet_name.as_deref(), &command.mapping)
@@ -781,6 +792,7 @@ pub fn run() {
             get_accounting_import_staging,
             list_accounting_import_batches,
             abort_accounting_import,
+            confirm_accounting_import,
             preview_bank_import,
             confirm_bank_import,
             list_bank_match_candidates,
