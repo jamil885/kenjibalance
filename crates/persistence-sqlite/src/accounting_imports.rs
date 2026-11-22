@@ -85,7 +85,7 @@ impl SqliteAccountingImportRepository {
         if existing.is_some() { return Err("este archivo ya fue importado o preparado para esta organización y tipo de documento".to_owned()); }
 
         let mut row_states = command.rows;
-        validate_rows(&transaction, &command.organization_id, command.source_type, &mut row_states)?;
+        validate_rows(&transaction, &command.organization_id, command.source_type, None, &mut row_states)?;
         let total = row_states.len() as i64;
         let valid = row_states.iter().filter(|row| row.validation_status.as_str()=="valid").count() as i64;
         let invalid = row_states.iter().filter(|row| row.validation_status.as_str()=="invalid").count() as i64;
@@ -145,11 +145,12 @@ fn validate_rows(
     transaction: &rusqlite::Transaction<'_>,
     organization_id: &str,
     source: AccountingImportSourceType,
+    exclude_batch_id: Option<&str>,
     rows: &mut [NormalizedAccountingImportRow],
 ) -> Result<(), String> {
     let mut seen = HashSet::new();
     let mut seen_account_codes = HashSet::new();
-    let mut group_totals: HashMap<String, (i64,i64,HashSet<String>,usize,bool)> = HashMap::new();
+    let mut group_totals: HashMap<(String, String), (i64, i64, usize, bool)> = HashMap::new();
     for row in rows.iter_mut() {
         let mut errors = row.validation_message.clone().unwrap_or_default();
         let mut append_error = |message: &str| {
@@ -162,8 +163,8 @@ fn validate_rows(
                 duplicate = true;
             }
             let exists_in_other_batch: bool = transaction.query_row(
-                "SELECT EXISTS(SELECT 1 FROM accounting_import_rows r JOIN accounting_import_batches b ON b.id=r.batch_id WHERE b.organization_id=?1 AND r.fingerprint=?2 AND b.status IN ('staged','validated','confirmed'))",
-                params![organization_id,row.fingerprint], |record| record.get(0)
+                "SELECT EXISTS(SELECT 1 FROM accounting_import_rows r JOIN accounting_import_batches b ON b.id=r.batch_id WHERE b.organization_id=?1 AND r.fingerprint=?2 AND b.source_type=?3 AND b.status IN ('staged','validated','confirmed') AND (?4 IS NULL OR b.id<>?4))",
+                params![organization_id,row.fingerprint,source.as_str(),exclude_batch_id], |record| record.get(0)
             ).map_err(db_error)?;
             duplicate |= exists_in_other_batch;
         }
@@ -192,11 +193,12 @@ fn validate_rows(
                         append_error("la línea no puede tener débito y crédito en cero");
                     }
                     if let (Some(key),Some(debit),Some(credit),Some(date)) = (row.entry_key.as_deref(),row.debit_minor,row.credit_minor,row.date.as_deref()) {
-                        let group = group_totals.entry(key.to_owned()).or_insert((0,0,HashSet::new(),0,false));
-                        if let Some(total) = group.0.checked_add(debit) { group.0 = total; } else { group.4 = true; }
-                        if let Some(total) = group.1.checked_add(credit) { group.1 = total; } else { group.4 = true; }
-                        group.2.insert(date.to_owned());
-                        group.3 += 1;
+                        // An entry number may be reused on another accounting date.
+                        // Keep those independent journal entries from being merged.
+                        let group = group_totals.entry((key.to_owned(), date.to_owned())).or_insert((0, 0, 0, false));
+                        if let Some(total) = group.0.checked_add(debit) { group.0 = total; } else { group.3 = true; }
+                        if let Some(total) = group.1.checked_add(credit) { group.1 = total; } else { group.3 = true; }
+                        group.2 += 1;
                     }
                 }
             }
@@ -225,14 +227,16 @@ fn validate_rows(
         }
     }
     if matches!(source, AccountingImportSourceType::GeneralJournal | AccountingImportSourceType::GeneralLedger) {
-        for (key,(debit,credit,dates,line_count,overflow)) in group_totals {
+        for ((key, date), (debit, credit, line_count, overflow)) in group_totals {
             let message = if overflow { Some("el importe total del asiento excede el límite permitido") }
-                else if dates.len()!=1 { Some("el asiento contiene fechas distintas") }
-                else if line_count<2 { Some("el asiento debe contener al menos dos líneas") }
-                else if debit<=0 || debit!=credit { Some("el asiento no está cuadrado: débitos y créditos deben ser iguales y mayores que cero") }
+                else if line_count < 2 { Some("el asiento debe contener al menos dos líneas") }
+                else if debit <= 0 || debit != credit { Some("el asiento no está cuadrado: débitos y créditos deben ser iguales y mayores que cero") }
                 else { None };
             if let Some(message) = message {
-                for row in rows.iter_mut().filter(|row| row.entry_key.as_deref()==Some(key.as_str())) {
+                for row in rows.iter_mut().filter(|row| {
+                    row.entry_key.as_deref() == Some(key.as_str())
+                        && row.date.as_deref() == Some(date.as_str())
+                }) {
                     row.validation_status = ledgeria_importing_domain::ImportRowStatus::Invalid;
                     let existing = row.validation_message.get_or_insert_with(String::new);
                     if !existing.is_empty() { existing.push_str("; "); }

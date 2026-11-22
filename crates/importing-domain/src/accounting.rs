@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use ledgeria_accounting_domain::{AccountType, NormalBalance};
 
-use crate::{parse_date, parse_money_minor_signed, DecimalSeparator, ImportRowStatus, ParsedTable};
+use crate::{parse_money_minor_signed, DecimalSeparator, ImportRowStatus, ParsedTable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -179,20 +179,38 @@ pub fn normalize_accounting_table(
 }
 
 fn normalize_date(value: &str, order: ImportDateOrder) -> Option<String> {
-    if let Some(iso) = parse_date(value)
-        && (order == ImportDateOrder::Dmy
-            || value.contains('-')
-                && value.len() == 10
-                && value.as_bytes().first().map(u8::is_ascii_digit) == Some(true))
-    {
-        return Some(iso);
+    let parts = value.trim().split(['/', '-', '.']).collect::<Vec<_>>();
+    if parts.len() != 3 || parts.iter().any(|part| part.is_empty()) {
+        return None;
     }
-    let parts = value.split(['/', '-', '.']).collect::<Vec<_>>();
-    if parts.len() != 3 { return None; }
-    let (a,b,c) = (parts[0].parse::<u32>().ok()?, parts[1].parse::<u32>().ok()?, parts[2].parse::<u32>().ok()?);
-    let (year,month,day) = match order { ImportDateOrder::Dmy => (c,b,a), ImportDateOrder::Mdy => (c,a,b), ImportDateOrder::Ymd => (a,b,c) };
+
+    let (first, second, third) = (parts[0], parts[1], parts[2]);
+    let (year, month, day) = if first.len() == 4 {
+        // ISO/YMD dates are unambiguous and must not be reinterpreted by the
+        // user-selected display order.
+        (
+            first.parse::<u32>().ok()?,
+            second.parse::<u32>().ok()?,
+            third.parse::<u32>().ok()?,
+        )
+    } else {
+        if third.len() != 4 {
+            return None;
+        }
+        let a = first.parse::<u32>().ok()?;
+        let b = second.parse::<u32>().ok()?;
+        let c = third.parse::<u32>().ok()?;
+        match order {
+            ImportDateOrder::Dmy => (c, b, a),
+            ImportDateOrder::Mdy => (c, a, b),
+            ImportDateOrder::Ymd => return None,
+        }
+    };
+
     let candidate = format!("{year:04}-{month:02}-{day:02}");
-    ledgeria_accounting_domain::AccountingDate::parse(candidate.clone()).ok().map(|_| candidate)
+    ledgeria_accounting_domain::AccountingDate::parse(candidate.clone())
+        .ok()
+        .map(|_| candidate)
 }
 
 fn parse_account_type(value: &str) -> Option<AccountType> {
@@ -276,5 +294,40 @@ mod tests {
         assert_eq!(mapping.account_name.as_deref(), Some("Nombre de cuenta"));
         assert_eq!(mapping.account_type.as_deref(), Some("Tipo"));
         assert_eq!(mapping.normal_balance.as_deref(), Some("Naturaleza"));
+    }
+}
+
+
+#[cfg(test)]
+mod date_order_tests {
+    use super::{normalize_date, ImportDateOrder};
+
+    #[test]
+    fn mdy_dates_with_hyphens_respect_selected_order() {
+        assert_eq!(
+            normalize_date("03-04-2026", ImportDateOrder::Mdy).as_deref(),
+            Some("2026-03-04")
+        );
+    }
+
+    #[test]
+    fn dmy_dates_with_hyphens_respect_selected_order() {
+        assert_eq!(
+            normalize_date("03-04-2026", ImportDateOrder::Dmy).as_deref(),
+            Some("2026-04-03")
+        );
+    }
+
+    #[test]
+    fn iso_dates_are_not_reinterpreted_by_mdy_setting() {
+        assert_eq!(
+            normalize_date("2026-03-04", ImportDateOrder::Mdy).as_deref(),
+            Some("2026-03-04")
+        );
+    }
+
+    #[test]
+    fn invalid_calendar_dates_are_rejected() {
+        assert_eq!(normalize_date("31-02-2026", ImportDateOrder::Dmy), None);
     }
 }
