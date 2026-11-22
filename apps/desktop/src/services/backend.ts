@@ -256,10 +256,12 @@ export async function stageAccountingImport(
   mapping: AccountingImportMapping,
   organizationId: string,
   createdBy: string,
+  expectedSourceFileHash: string,
   sheetName?: string | null,
 ): Promise<AccountingImportStaging> {
   return invoke<AccountingImportStaging>("stage_accounting_import", {
-    filePath, sourceType, mapping, organizationId, createdBy, sheetName: sheetName ?? null,
+    filePath, sourceType, mapping, organizationId, createdBy,
+    expectedSourceFileHash, sheetName: sheetName ?? null,
   });
 }
 
