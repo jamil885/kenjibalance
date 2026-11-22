@@ -213,6 +213,12 @@ export type AccountingImportStaging = {
   rows: AccountingImportStagedRow[];
 };
 
+export type AccountingImportConfirmation = {
+  batch: AccountingImportBatch;
+  createdAccountIds: string[];
+  createdJournalEntryIds: string[];
+};
+
 export type PreparedAccountingImport = {
   fileName: string;
   sourceFileHash: string;
@@ -275,6 +281,16 @@ export async function listAccountingImportBatches(organizationId: string): Promi
 
 export async function abortAccountingImport(organizationId: string, batchId: string): Promise<void> {
   return invoke<void>("abort_accounting_import", { organizationId, batchId });
+}
+
+export async function confirmAccountingImport(
+  organizationId: string,
+  batchId: string,
+  confirmedBy: string,
+): Promise<AccountingImportConfirmation> {
+  return invoke<AccountingImportConfirmation>("confirm_accounting_import", {
+    organizationId, batchId, confirmedBy,
+  });
 }
 
 export async function getLocalWorkspace(): Promise<LocalWorkspace | null> {
