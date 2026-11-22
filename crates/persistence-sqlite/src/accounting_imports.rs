@@ -534,3 +534,156 @@ fn batch_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AccountingImportB
 }
 
 fn db_error(error: rusqlite::Error) -> String { error.to_string() }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn setup_database() -> (PathBuf, crate::LocalWorkspace) {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("kenjibalance-accounting-import-{nonce}.sqlite3"));
+        let mut database = crate::Database::open(&path).unwrap();
+        let workspace = database.create_local_workspace("Importación de prueba").unwrap();
+        drop(database);
+        (path, workspace)
+    }
+
+    fn row(
+        source_row_number: i64,
+        entry_key: Option<&str>,
+        date: Option<&str>,
+        account_code: &str,
+        debit_minor: Option<i64>,
+        credit_minor: Option<i64>,
+    ) -> NormalizedAccountingImportRow {
+        NormalizedAccountingImportRow {
+            source_row_number,
+            raw_json: "[]".to_owned(),
+            entry_key: entry_key.map(str::to_owned),
+            date: date.map(str::to_owned),
+            description: Some("Importación de prueba".to_owned()),
+            account_code: Some(account_code.to_owned()),
+            account_name: None,
+            account_type: None,
+            normal_balance: None,
+            debit_minor,
+            credit_minor,
+            balance_minor: None,
+            fingerprint: format!("fingerprint-{source_row_number}"),
+            validation_status: ledgeria_importing_domain::ImportRowStatus::Valid,
+            validation_message: None,
+        }
+    }
+
+    fn cleanup(path: &std::path::Path) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn confirming_chart_import_creates_accounts_and_is_idempotently_rejected_afterward() {
+        let (path, workspace) = setup_database();
+        let repository = SqliteAccountingImportRepository::new(path.clone());
+        let staging = repository.stage(StageAccountingImportCommand {
+            organization_id: workspace.organization_id.clone(),
+            created_by: workspace.user_id.clone(),
+            source_type: AccountingImportSourceType::ChartOfAccounts,
+            file_name: "catalogo.csv".to_owned(),
+            source_file_hash: "a".repeat(64),
+            source_format: "csv".to_owned(),
+            sheet_name: None,
+            mapping_json: "{}".to_owned(),
+            rows: vec![NormalizedAccountingImportRow {
+                source_row_number: 2, raw_json: "[]".to_owned(), entry_key: None, date: None,
+                description: None, account_code: Some("1000".to_owned()),
+                account_name: Some("Caja".to_owned()), account_type: Some(AccountType::Asset),
+                normal_balance: Some(NormalBalance::Debit), debit_minor: None, credit_minor: None,
+                balance_minor: None, fingerprint: "account-1000".to_owned(),
+                validation_status: ledgeria_importing_domain::ImportRowStatus::Valid,
+                validation_message: None,
+            }],
+        }).unwrap();
+
+        let confirmation = repository.confirm(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
+        assert_eq!(confirmation.batch.status, "confirmed");
+        assert_eq!(confirmation.created_account_ids.len(), 1);
+        assert!(confirmation.created_journal_entry_ids.is_empty());
+        assert!(repository.confirm(&workspace.organization_id, &staging.batch.id, &workspace.user_id).is_err());
+
+        let connection = open_configured(&path).unwrap();
+        let count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM accounts WHERE organization_id=?1 AND code='1000'",
+            params![workspace.organization_id], |record| record.get(0)
+        ).unwrap();
+        let artifacts: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM accounting_import_artifacts WHERE batch_id=?1 AND artifact_kind='account'",
+            params![staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(artifacts, 1);
+        drop(connection);
+        cleanup(&path);
+    }
+
+    #[test]
+    fn confirming_journal_import_creates_only_balanced_drafts_in_one_batch() {
+        let (path, workspace) = setup_database();
+        let connection = open_configured(&path).unwrap();
+        connection.execute(
+            "INSERT INTO accounts(id,organization_id,code,name,account_type,normal_balance,is_postable,is_active) VALUES
+             ('cash',?1,'1000','Caja','asset','debit',1,1),
+             ('income',?1,'4000','Ingresos','income','credit',1,1)",
+            params![workspace.organization_id],
+        ).unwrap();
+        connection.execute(
+            "INSERT INTO accounting_periods(id,organization_id,name,starts_on,ends_on,status) VALUES
+             ('period-2026',?1,'2026','2026-01-01','2026-12-31','open')",
+            params![workspace.organization_id],
+        ).unwrap();
+        drop(connection);
+
+        let repository = SqliteAccountingImportRepository::new(path.clone());
+        let staging = repository.stage(StageAccountingImportCommand {
+            organization_id: workspace.organization_id.clone(),
+            created_by: workspace.user_id.clone(),
+            source_type: AccountingImportSourceType::GeneralJournal,
+            file_name: "diario.csv".to_owned(),
+            source_file_hash: "b".repeat(64),
+            source_format: "csv".to_owned(),
+            sheet_name: None,
+            mapping_json: "{}".to_owned(),
+            rows: vec![
+                row(2, Some("JV-1"), Some("2026-01-15"), "1000", Some(12500), Some(0)),
+                row(3, Some("JV-1"), Some("2026-01-15"), "4000", Some(0), Some(12500)),
+            ],
+        }).unwrap();
+
+        let confirmation = repository.confirm(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
+        assert_eq!(confirmation.batch.status, "confirmed");
+        assert_eq!(confirmation.created_journal_entry_ids.len(), 1);
+        assert!(confirmation.created_account_ids.is_empty());
+
+        let connection = open_configured(&path).unwrap();
+        let status: String = connection.query_row(
+            "SELECT status FROM journal_entries WHERE id=?1",
+            params![confirmation.created_journal_entry_ids[0]], |record| record.get(0)
+        ).unwrap();
+        let line_count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM journal_entry_lines WHERE journal_entry_id=?1",
+            params![confirmation.created_journal_entry_ids[0]], |record| record.get(0)
+        ).unwrap();
+        let artifact_count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM accounting_import_artifacts WHERE batch_id=?1 AND artifact_kind='journal_entry'",
+            params![staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        assert_eq!(status, "draft");
+        assert_eq!(line_count, 2);
+        assert_eq!(artifact_count, 1);
+        assert!(repository.confirm(&workspace.organization_id, &staging.batch.id, &workspace.user_id).is_err());
+        drop(connection);
+        cleanup(&path);
+    }
+}
