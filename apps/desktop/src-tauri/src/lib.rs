@@ -473,11 +473,15 @@ fn stage_accounting_import(
     mapping: AccountingImportMapping,
     organization_id: String,
     created_by: String,
+    expected_source_file_hash: String,
     state: State<'_, AppState>,
 ) -> Result<AccountingImportStaging, String> {
     let prepared = ImportingService
         .prepare_accounting_import(&file_path, sheet_name.as_deref(), source_type, &mapping)
         .map_err(|error| error.to_string())?;
+    if !prepared.source_file_hash.eq_ignore_ascii_case(&expected_source_file_hash) {
+        return Err("el archivo cambió desde que se generó la vista previa; vuelve a generar la vista previa antes de guardar".to_owned());
+    }
     let mapping_json = serde_json::to_string(&mapping).map_err(|error| error.to_string())?;
     SqliteAccountingImportRepository::new(state.database_path.clone()).stage(StageAccountingImportCommand {
         organization_id,
