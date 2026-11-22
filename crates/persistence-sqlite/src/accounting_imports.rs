@@ -7,6 +7,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::{accounting::{insert_entry_draft, insert_lines}, open_configured};
 
+#[derive(Debug)]
+struct RawAccountRecord {
+    id: String,
+    organization_id: String,
+    code: String,
+    name: String,
+    parent_account_id: Option<String>,
+    account_type: String,
+    normal_balance: String,
+    is_postable: i64,
+    is_active: i64,
+}
+
 #[derive(Debug, Clone)]
 pub struct SqliteAccountingImportRepository { path: PathBuf }
 
@@ -280,17 +293,32 @@ impl SqliteAccountingImportRepository {
                     let mut lines = Vec::with_capacity(group.len());
                     for row in group {
                         let code = row.account_code.as_deref().ok_or_else(|| "fila sin código de cuenta".to_owned())?;
-                        let raw_account: Option<(String,String,String,String,Option<String>,String,String,i64,i64)> = transaction.query_row(
+                        let raw_account: Option<RawAccountRecord> = transaction.query_row(
                             "SELECT id,organization_id,code,name,parent_account_id,account_type,normal_balance,is_postable,is_active FROM accounts WHERE organization_id=?1 AND code=?2",
                             params![organization_id,code],
-                            |record| Ok((record.get(0)?,record.get(1)?,record.get(2)?,record.get(3)?,record.get(4)?,record.get(5)?,record.get(6)?,record.get(7)?,record.get(8)?))
+                            |record| Ok(RawAccountRecord {
+                                id: record.get(0)?,
+                                organization_id: record.get(1)?,
+                                code: record.get(2)?,
+                                name: record.get(3)?,
+                                parent_account_id: record.get(4)?,
+                                account_type: record.get(5)?,
+                                normal_balance: record.get(6)?,
+                                is_postable: record.get(7)?,
+                                is_active: record.get(8)?,
+                            })
                         ).optional().map_err(db_error)?;
                         let raw_account = raw_account.ok_or_else(|| format!("la cuenta {code} ya no existe"))?;
                         let account = Account {
-                            id: raw_account.0, organization_id: raw_account.1, code: raw_account.2, name: raw_account.3,
-                            parent_account_id: raw_account.4, account_type: parse_account_type(&raw_account.5)?,
-                            normal_balance: parse_normal_balance(&raw_account.6)?, is_postable: raw_account.7 == 1,
-                            is_active: raw_account.8 == 1,
+                            id: raw_account.id,
+                            organization_id: raw_account.organization_id,
+                            code: raw_account.code,
+                            name: raw_account.name,
+                            parent_account_id: raw_account.parent_account_id,
+                            account_type: parse_account_type(&raw_account.account_type)?,
+                            normal_balance: parse_normal_balance(&raw_account.normal_balance)?,
+                            is_postable: raw_account.is_postable == 1,
+                            is_active: raw_account.is_active == 1,
                         };
                         if !accounts.iter().any(|existing: &Account| existing.id == account.id) {
                             accounts.push(account.clone());
