@@ -26,7 +26,10 @@ impl<R:BankingRepository> BankingService<R>{
     pub fn list_bank_accounts(&self,organization_id:&str)->Result<Vec<BankAccount>,BankingApplicationError>{Ok(self.repository.list_bank_accounts(organization_id)?)}
     pub fn account_summary(&self,organization_id:&str,bank_account_id:&str)->Result<BankAccountSummary,BankingApplicationError>{Ok(self.repository.account_summary(organization_id,bank_account_id)?)}
     pub fn create_manual_transaction(&self,command:CreateManualBankTransactionCommand)->Result<BankTransaction,BankingApplicationError>{
-        AccountingDate::parse(command.date.clone()).map_err(|_|BankingApplicationError::InvalidDate(command.date.clone()))?; if command.amount_minor<=0{return Err(BankingError::NonPositiveAmount.into())} if command.description.trim().is_empty(){return Err(BankingError::EmptyDescription.into())} Ok(self.repository.create_manual_transaction(&command)?)
+        AccountingDate::parse(command.date.clone()).map_err(|_|BankingApplicationError::InvalidDate(command.date.clone()))?;
+        if command.amount_minor<=0{return Err(BankingError::NonPositiveAmount.into())}
+        if command.description.trim().is_empty(){return Err(BankingError::EmptyDescription.into())}
+        Ok(self.repository.create_manual_transaction(&command)?)
     }
     pub fn list_transactions(&self,organization_id:&str,bank_account_id:&str)->Result<Vec<BankTransaction>,BankingApplicationError>{Ok(self.repository.list_transactions(organization_id,bank_account_id)?)}
     pub fn stage_import(&self,command:StageBankImportCommand)->Result<BankImportPreview,BankingApplicationError>{
