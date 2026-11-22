@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  abortAccountingImport, getLocalWorkspace, inspectAccountingImportFile,
+  abortAccountingImport, confirmAccountingImport, getLocalWorkspace, inspectAccountingImportFile,
   previewAccountingImport, stageAccountingImport,
   type AccountingImportFileInspection, type AccountingImportMapping,
   type AccountingImportSourceType, type AccountingImportStaging,
@@ -78,6 +78,28 @@ export function AccountingImportPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
+
+  async function confirmStaging() {
+    if (!staging) return;
+    const workspace = await getLocalWorkspace();
+    if (!workspace || workspace.organizationId !== staging.batch.organizationId) {
+      setError("No se pudo verificar el espacio de trabajo de la organización.");
+      return;
+    }
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const result = await confirmAccountingImport(staging.batch.organizationId, staging.batch.id, workspace.userId);
+      setStaging({ ...staging, batch: result.batch });
+      if (sourceType === "trial_balance") {
+        setNotice("Balance de comprobación confirmado y conservado como evidencia de auditoría. No se crearon asientos.");
+      } else if (sourceType === "chart_of_accounts") {
+        setNotice(`Catálogo confirmado: ${result.createdAccountIds.length} cuentas creadas.`);
+      } else {
+        setNotice(`Importación confirmada: ${result.createdJournalEntryIds.length} asientos creados como borradores. Ninguno fue contabilizado.`);
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setBusy(false); }
+  }
   const mappedCount = useMemo(() => fields.filter(([key]) => !!mapping?.[key]).length, [mapping]);
   const rows = preview?.rows ?? [];
   const validCount = rows.filter(row => row.validationStatus === "valid").length;
@@ -87,7 +109,7 @@ export function AccountingImportPage() {
     <section className="banking-header panel">
       <div><p className="section-kicker">Migración de datos</p><h2>Importación contable</h2>
         <p>Configura las columnas y revisa todos los registros antes de guardarlos.</p></div>
-      <span className="phase-badge">Importación · Fase 3</span>
+      <span className="phase-badge">Importación · Fase 4</span>
     </section>
     <section className="panel form-panel page-stack">
       <div><h3>1. Tipo de información</h3><label className="field" htmlFor="accounting-import-type">Tipo de documento</label>
@@ -141,8 +163,15 @@ export function AccountingImportPage() {
     {staging && <section className="panel table-panel page-stack"><h3>5. Lote guardado</h3>
       <p>Lote <strong>{staging.batch.id}</strong> · Estado: <strong>{staging.batch.status}</strong> · SHA-256: <code>{staging.batch.sourceFileHash}</code></p>
       <p>{staging.batch.totalRows} filas · {staging.batch.validRows} válidas · {staging.batch.invalidRows} inválidas · {staging.batch.duplicateRows} duplicadas.</p>
-      {staging.batch.status==="staged" && <button className="secondary-button" type="button" onClick={() => void abortStaging()} disabled={busy}>Cancelar lote</button>}
+      {staging.batch.status==="staged" && <div className="button-row">
+        <button className="primary-button" type="button" onClick={() => void confirmStaging()}
+          disabled={busy || staging.rows.length===0 || staging.rows.some(row => row.validationStatus!=="valid")}>
+          {busy ? "Confirmando…" : "Confirmar importación contable"}
+        </button>
+        <button className="secondary-button" type="button" onClick={() => void abortStaging()} disabled={busy}>Cancelar lote</button>
+      </div>}
+      {staging.batch.status==="confirmed" && <p>Confirmado. Los asientos creados permanecen como borradores hasta su contabilización explícita.</p>}
     </section>}
-    <section className="panel"><h3>Protección de tus registros</h3><p>La vista previa no escribe en el libro. El staging es persistente y aislado por organización. La confirmación contable y la contabilización se mantienen fuera de esta fase.</p></section>
+    <section className="panel"><h3>Protección de tus registros</h3><p>La vista previa no escribe en el libro. El staging es persistente y aislado por organización. La confirmación crea cuentas o borradores de asiento en una transacción atómica. Los balances de comprobación quedan como evidencia de auditoría y nunca se contabilizan asientos automáticamente.</p></section>
   </div>;
 }
