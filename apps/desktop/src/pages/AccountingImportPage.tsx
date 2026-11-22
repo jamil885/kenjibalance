@@ -63,7 +63,7 @@ export function AccountingImportPage() {
     if (!workspace) { setError("Primero debes crear o seleccionar el espacio de trabajo de la organización."); return; }
     setBusy(true); setError(null);
     try {
-      const result = await stageAccountingImport(filePath, sourceType, mapping, workspace.organizationId, workspace.userId, inspection.sheetName);
+      const result = await stageAccountingImport(filePath, sourceType, mapping, workspace.organizationId, workspace.userId, preview.sourceFileHash, inspection.sheetName);
       setStaging(result); setNotice("Vista previa validada y lote guardado en staging. No se han creado cuentas ni asientos.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
