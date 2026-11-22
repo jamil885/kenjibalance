@@ -1,10 +1,11 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
+use ledgeria_accounting_domain::{Account, AccountType, AccountingDate, AccountingPeriod, EntryKind, EntryStatus, JournalEntry, JournalEntryLine, NormalBalance, PeriodStatus};
 use ledgeria_importing_domain::{AccountingImportSourceType, NormalizedAccountingImportRow};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
-use crate::open_configured;
+use crate::{accounting::{insert_entry_draft, insert_lines}, open_configured};
 
 #[derive(Debug, Clone)]
 pub struct SqliteAccountingImportRepository { path: PathBuf }
@@ -56,6 +57,15 @@ pub struct AccountingImportStagedRow {
 pub struct AccountingImportStaging {
     pub batch: AccountingImportBatch,
     pub rows: Vec<AccountingImportStagedRow>,
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountingImportConfirmation {
+    pub batch: AccountingImportBatch,
+    pub created_account_ids: Vec<String>,
+    pub created_journal_entry_ids: Vec<String>,
 }
 
 impl SqliteAccountingImportRepository {
@@ -130,6 +140,213 @@ impl SqliteAccountingImportRepository {
         Ok(batches)
     }
 
+
+    /// Confirms a staged accounting import atomically. Journal entries are always
+    /// created as drafts; this operation never posts to the ledger.
+    pub fn confirm(
+        &self,
+        organization_id: &str,
+        batch_id: &str,
+        confirmed_by: &str,
+    ) -> Result<AccountingImportConfirmation, String> {
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+
+        let member: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=?1 AND user_id=?2)",
+            params![organization_id, confirmed_by], |row| row.get(0)
+        ).map_err(db_error)?;
+        if !member {
+            return Err("el usuario no pertenece a la organización indicada".to_owned());
+        }
+
+        let (source_type, status): (String, String) = transaction.query_row(
+            "SELECT source_type,status FROM accounting_import_batches WHERE organization_id=?1 AND id=?2",
+            params![organization_id, batch_id],
+            |row| Ok((row.get(0)?, row.get(1)?))
+        ).optional().map_err(db_error)?
+            .ok_or_else(|| "lote de importación no encontrado".to_owned())?;
+        if status != "staged" && status != "validated" {
+            return Err("el lote ya fue confirmado, cancelado o no admite confirmación".to_owned());
+        }
+        let source = match source_type.as_str() {
+            "general_journal" => AccountingImportSourceType::GeneralJournal,
+            "general_ledger" => AccountingImportSourceType::GeneralLedger,
+            "trial_balance" => AccountingImportSourceType::TrialBalance,
+            "chart_of_accounts" => AccountingImportSourceType::ChartOfAccounts,
+            _ => return Err("tipo de importación contable desconocido".to_owned()),
+        };
+
+        let mut statement = transaction.prepare(
+            "SELECT id,normalized_json,validation_status FROM accounting_import_rows WHERE organization_id=?1 AND batch_id=?2 ORDER BY source_row_number"
+        ).map_err(db_error)?;
+        let stored_rows = statement.query_map(params![organization_id,batch_id], |row| {
+            Ok((row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,String>(2)?))
+        }).map_err(db_error)?.collect::<Result<Vec<_>,_>>().map_err(db_error)?;
+        drop(statement);
+        if stored_rows.is_empty() {
+            return Err("el lote no contiene filas para confirmar".to_owned());
+        }
+
+        let mut rows = Vec::with_capacity(stored_rows.len());
+        for (_, json, old_status) in &stored_rows {
+            let mut row: NormalizedAccountingImportRow = serde_json::from_str(json).map_err(|error| format!("fila normalizada ilegible: {error}"))?;
+            // Possible-duplicate is a database validation result, not a source-file
+            // parsing error. Recalculate it against current batches below.
+            if old_status == "possible_duplicate" {
+                row.validation_message = None;
+            }
+            rows.push(row);
+        }
+        validate_rows(&transaction, organization_id, source, Some(batch_id), &mut rows)?;
+
+        let valid = rows.iter().filter(|row| row.validation_status.as_str() == "valid").count() as i64;
+        let invalid = rows.iter().filter(|row| row.validation_status.as_str() == "invalid").count() as i64;
+        let duplicates = rows.iter().filter(|row| row.validation_status.as_str() == "possible_duplicate").count() as i64;
+        for ((row_id, _, _), row) in stored_rows.iter().zip(rows.iter()) {
+            let normalized = serde_json::to_string(row).map_err(|error| error.to_string())?;
+            transaction.execute(
+                "UPDATE accounting_import_rows SET normalized_json=?1,validation_status=?2,validation_message=?3 WHERE organization_id=?4 AND batch_id=?5 AND id=?6",
+                params![normalized,row.validation_status.as_str(),row.validation_message,organization_id,batch_id,row_id]
+            ).map_err(db_error)?;
+        }
+        transaction.execute(
+            "UPDATE accounting_import_batches SET valid_rows=?1,invalid_rows=?2,duplicate_rows=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id=?4 AND id=?5",
+            params![valid,invalid,duplicates,organization_id,batch_id]
+        ).map_err(db_error)?;
+
+        if invalid > 0 || duplicates > 0 {
+            transaction.commit().map_err(db_error)?;
+            return Err(format!("el lote requiere correcciones: {invalid} filas inválidas y {duplicates} posibles duplicados"));
+        }
+
+        let mut created_account_ids = Vec::new();
+        let mut created_journal_entry_ids = Vec::new();
+        match source {
+            AccountingImportSourceType::ChartOfAccounts => {
+                for row in &rows {
+                    let account = Account {
+                        id: random_id(&transaction, "acc")?,
+                        organization_id: organization_id.to_owned(),
+                        code: row.account_code.clone().ok_or_else(|| "fila sin código de cuenta".to_owned())?,
+                        name: row.account_name.clone().ok_or_else(|| "fila sin nombre de cuenta".to_owned())?,
+                        parent_account_id: None,
+                        account_type: row.account_type.ok_or_else(|| "fila sin tipo de cuenta".to_owned())?,
+                        normal_balance: row.normal_balance.ok_or_else(|| "fila sin naturaleza contable".to_owned())?,
+                        is_postable: true,
+                        is_active: true,
+                    };
+                    account.validate().map_err(|error| error.to_string())?;
+                    transaction.execute(
+                        "INSERT INTO accounts(id,organization_id,code,name,parent_account_id,account_type,normal_balance,is_postable,is_active) VALUES (?1,?2,?3,?4,NULL,?5,?6,1,1)",
+                        params![account.id,account.organization_id,account.code.trim(),account.name.trim(),account.account_type.as_str(),account.normal_balance.as_str()]
+                    ).map_err(db_error)?;
+                    insert_import_artifact(&transaction, organization_id, batch_id, "account", &account.id)?;
+                    created_account_ids.push(account.id);
+                }
+            }
+            AccountingImportSourceType::GeneralJournal | AccountingImportSourceType::GeneralLedger => {
+                let base_currency: String = transaction.query_row(
+                    "SELECT base_currency FROM organizations WHERE id=?1",
+                    params![organization_id], |row| row.get(0)
+                ).map_err(db_error)?;
+                let mut groups: std::collections::BTreeMap<(String,String),Vec<NormalizedAccountingImportRow>> = std::collections::BTreeMap::new();
+                for row in rows {
+                    let key = row.entry_key.clone().ok_or_else(|| "fila sin identificador de asiento".to_owned())?;
+                    let date = row.date.clone().ok_or_else(|| "fila sin fecha".to_owned())?;
+                    groups.entry((key,date)).or_default().push(row);
+                }
+                for ((entry_key,date_text), group) in groups {
+                    let date = AccountingDate::parse(date_text.clone()).map_err(|error| error.to_string())?;
+                    let period_raw: Option<(String,String,String,String,String)> = transaction.query_row(
+                        "SELECT id,name,starts_on,ends_on,status FROM accounting_periods WHERE organization_id=?1 AND starts_on<=?2 AND ends_on>=?2",
+                        params![organization_id,date_text],
+                        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?))
+                    ).optional().map_err(db_error)?;
+                    let (period_id,period_name,starts_on,ends_on,period_status) = period_raw
+                        .ok_or_else(|| format!("no existe período contable para {date_text}"))?;
+                    let period = AccountingPeriod {
+                        id: period_id,
+                        organization_id: organization_id.to_owned(),
+                        name: period_name,
+                        starts_on: AccountingDate::parse(starts_on).map_err(|error| error.to_string())?,
+                        ends_on: AccountingDate::parse(ends_on).map_err(|error| error.to_string())?,
+                        status: parse_period_status(&period_status)?,
+                    };
+                    let entry_id = random_id(&transaction, "je")?;
+                    let description = group.iter().find_map(|row| row.description.as_deref().filter(|value| !value.trim().is_empty()))
+                        .map(str::trim).map(str::to_owned).unwrap_or_else(|| format!("Importación {entry_key}"));
+                    let mut accounts = Vec::new();
+                    let mut lines = Vec::with_capacity(group.len());
+                    for row in group {
+                        let code = row.account_code.as_deref().ok_or_else(|| "fila sin código de cuenta".to_owned())?;
+                        let raw_account: Option<(String,String,String,String,Option<String>,String,String,i64,i64)> = transaction.query_row(
+                            "SELECT id,organization_id,code,name,parent_account_id,account_type,normal_balance,is_postable,is_active FROM accounts WHERE organization_id=?1 AND code=?2",
+                            params![organization_id,code],
+                            |record| Ok((record.get(0)?,record.get(1)?,record.get(2)?,record.get(3)?,record.get(4)?,record.get(5)?,record.get(6)?,record.get(7)?,record.get(8)?))
+                        ).optional().map_err(db_error)?;
+                        let raw_account = raw_account.ok_or_else(|| format!("la cuenta {code} ya no existe"))?;
+                        let account = Account {
+                            id: raw_account.0, organization_id: raw_account.1, code: raw_account.2, name: raw_account.3,
+                            parent_account_id: raw_account.4, account_type: parse_account_type(&raw_account.5)?,
+                            normal_balance: parse_normal_balance(&raw_account.6)?, is_postable: raw_account.7 == 1,
+                            is_active: raw_account.8 == 1,
+                        };
+                        if !accounts.iter().any(|existing: &Account| existing.id == account.id) {
+                            accounts.push(account.clone());
+                        }
+                        lines.push(JournalEntryLine {
+                            id: random_id(&transaction, "jel")?,
+                            account_id: account.id,
+                            description: row.description,
+                            debit_minor: row.debit_minor.ok_or_else(|| "fila sin débito".to_owned())?,
+                            credit_minor: row.credit_minor.ok_or_else(|| "fila sin crédito".to_owned())?,
+                            currency_code: base_currency.clone(),
+                        });
+                    }
+                    let entry = JournalEntry {
+                        id: entry_id,
+                        organization_id: organization_id.to_owned(),
+                        period_id: period.id.clone(),
+                        entry_number: None,
+                        date,
+                        description,
+                        kind: EntryKind::Ordinary,
+                        status: EntryStatus::Draft,
+                        base_currency: base_currency.clone(),
+                        reversal_of_entry_id: None,
+                        created_by: confirmed_by.to_owned(),
+                        lines,
+                    };
+                    entry.validate_for_posting(&period, &accounts).map_err(|error| error.to_string())?;
+                    insert_entry_draft(&transaction, &entry).map_err(|error| error.to_string())?;
+                    insert_lines(&transaction, &entry).map_err(|error| error.to_string())?;
+                    insert_import_artifact(&transaction, organization_id, batch_id, "journal_entry", &entry.id)?;
+                    created_journal_entry_ids.push(entry.id);
+                }
+            }
+            // Trial-balance imports are retained as confirmed audit evidence only.
+            // They do not create journal entries or mutate the accounting ledger.
+            AccountingImportSourceType::TrialBalance => {}
+        }
+
+        transaction.execute(
+            "UPDATE accounting_import_batches SET status='validated',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id=?1 AND id=?2 AND status='staged'",
+            params![organization_id,batch_id]
+        ).map_err(db_error)?;
+        transaction.execute(
+            "UPDATE accounting_import_batches SET status='confirmed',confirmed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id=?1 AND id=?2 AND status='validated'",
+            params![organization_id,batch_id]
+        ).map_err(db_error)?;
+        transaction.commit().map_err(db_error)?;
+
+        Ok(AccountingImportConfirmation {
+            batch: load_batch_after_commit(self, organization_id, batch_id)?,
+            created_account_ids,
+            created_journal_entry_ids,
+        })
+    }
+
     pub fn abort(&self, organization_id: &str, batch_id: &str) -> Result<(), String> {
         let connection = self.connection()?;
         let changed = connection.execute(
@@ -138,6 +355,59 @@ impl SqliteAccountingImportRepository {
         ).map_err(db_error)?;
         if changed != 1 { return Err("lote inexistente o que ya no puede cancelarse".to_owned()); }
         Ok(())
+    }
+}
+
+
+fn random_id(transaction: &rusqlite::Transaction<'_>, prefix: &str) -> Result<String, String> {
+    let hex: String = transaction.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0)).map_err(db_error)?;
+    Ok(format!("{prefix}_{hex}"))
+}
+
+fn insert_import_artifact(
+    transaction: &rusqlite::Transaction<'_>,
+    organization_id: &str,
+    batch_id: &str,
+    kind: &str,
+    artifact_id: &str,
+) -> Result<(), String> {
+    transaction.execute(
+        "INSERT INTO accounting_import_artifacts(id,organization_id,batch_id,artifact_kind,artifact_id) VALUES (?1,?2,?3,?4,?5)",
+        params![random_id(transaction, "aia")?,organization_id,batch_id,kind,artifact_id]
+    ).map_err(db_error)?;
+    Ok(())
+}
+
+fn load_batch_after_commit(
+    repository: &SqliteAccountingImportRepository,
+    organization_id: &str,
+    batch_id: &str,
+) -> Result<AccountingImportBatch, String> {
+    let connection = repository.connection()?;
+    load_batch(&connection, organization_id, batch_id)
+}
+
+fn parse_account_type(value: &str) -> Result<AccountType, String> {
+    match value {
+        "asset" => Ok(AccountType::Asset), "liability" => Ok(AccountType::Liability),
+        "equity" => Ok(AccountType::Equity), "income" => Ok(AccountType::Income),
+        "cost" => Ok(AccountType::Cost), "expense" => Ok(AccountType::Expense),
+        _ => Err(format!("tipo de cuenta inválido: {value}")),
+    }
+}
+
+fn parse_normal_balance(value: &str) -> Result<NormalBalance, String> {
+    match value {
+        "debit" => Ok(NormalBalance::Debit), "credit" => Ok(NormalBalance::Credit),
+        _ => Err(format!("naturaleza contable inválida: {value}")),
+    }
+}
+
+fn parse_period_status(value: &str) -> Result<PeriodStatus, String> {
+    match value {
+        "open" => Ok(PeriodStatus::Open), "adjustment_only" => Ok(PeriodStatus::AdjustmentOnly),
+        "closed" => Ok(PeriodStatus::Closed),
+        _ => Err(format!("estado de período inválido: {value}")),
     }
 }
 
