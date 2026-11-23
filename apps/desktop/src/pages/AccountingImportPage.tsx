@@ -70,9 +70,14 @@ export function AccountingImportPage() {
   }
   async function abortStaging() {
     if (!staging) return;
+    const workspace = await getLocalWorkspace();
+    if (!workspace || workspace.organizationId !== staging.batch.organizationId) {
+      setError("No se pudo verificar el espacio de trabajo de la organización.");
+      return;
+    }
     setBusy(true); setError(null);
     try {
-      await abortAccountingImport(staging.batch.organizationId, staging.batch.id);
+      await abortAccountingImport(staging.batch.organizationId, staging.batch.id, workspace.userId);
       setStaging({ ...staging, batch: { ...staging.batch, status: "aborted" } });
       setNotice("Lote cancelado. Las filas permanecen disponibles para auditoría.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
