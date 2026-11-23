@@ -375,6 +375,140 @@ impl SqliteAccountingImportRepository {
         })
     }
 
+    /// Reverts the artifacts of a confirmed import without mutating posted history.
+    /// Draft entries are removed; posted entries receive a posted reversing entry.
+    /// Imported accounts are retained and deactivated.
+    pub fn revert(&self, organization_id: &str, batch_id: &str, reverted_by: &str) -> Result<AccountingImportBatch, String> {
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+
+        let member: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=?1 AND user_id=?2)",
+            params![organization_id, reverted_by], |row| row.get(0)
+        ).map_err(db_error)?;
+        if !member { return Err("el usuario no pertenece a la organización indicada".to_owned()); }
+
+        let status: String = transaction.query_row(
+            "SELECT status FROM accounting_import_batches WHERE organization_id=?1 AND id=?2",
+            params![organization_id, batch_id], |row| row.get(0)
+        ).optional().map_err(db_error)?.ok_or_else(|| "lote de importación no encontrado".to_owned())?;
+        if status != "confirmed" {
+            return Err("solo se pueden revertir lotes confirmados".to_owned());
+        }
+
+        let mut artifacts_statement = transaction.prepare(
+            "SELECT artifact_kind,artifact_id FROM accounting_import_artifacts
+             WHERE organization_id=?1 AND batch_id=?2 ORDER BY artifact_kind,artifact_id"
+        ).map_err(db_error)?;
+        let artifacts = artifacts_statement.query_map(params![organization_id,batch_id], |row|
+            Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?))
+        ).map_err(db_error)?.collect::<Result<Vec<_>,_>>().map_err(db_error)?;
+        drop(artifacts_statement);
+
+        for (kind, artifact_id) in artifacts {
+            match kind.as_str() {
+                "journal_entry" => {
+                    let entry: Option<(String,String,String,String,String)> = transaction.query_row(
+                        "SELECT status,accounting_period_id,entry_date,description,base_currency
+                         FROM journal_entries WHERE organization_id=?1 AND id=?2",
+                        params![organization_id,artifact_id],
+                        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?))
+                    ).optional().map_err(db_error)?;
+                    let (entry_status,period_id,date,description,currency) =
+                        entry.ok_or_else(|| format!("no se encontró el asiento importado {artifact_id}"))?;
+                    match entry_status.as_str() {
+                        "draft" => {
+                            let deleted = transaction.execute(
+                                "DELETE FROM journal_entries WHERE organization_id=?1 AND id=?2 AND status='draft'",
+                                params![organization_id,artifact_id]
+                            ).map_err(db_error)?;
+                            if deleted != 1 { return Err(format!("no se pudo retirar el borrador {artifact_id}")); }
+                        }
+                        "posted" => {
+                            let already_reversed: bool = transaction.query_row(
+                                "SELECT EXISTS(SELECT 1 FROM journal_entries WHERE organization_id=?1 AND reversal_of_entry_id=?2)",
+                                params![organization_id,artifact_id], |row| row.get(0)
+                            ).map_err(db_error)?;
+                            if already_reversed { return Err(format!("el asiento {artifact_id} ya tiene una reversión")); }
+
+                            let reversal_id = random_id(&transaction,"je")?;
+                            let next_number: i64 = {
+                                transaction.execute(
+                                    "INSERT INTO journal_sequences(organization_id,next_number) VALUES (?1,1) ON CONFLICT(organization_id) DO NOTHING",
+                                    params![organization_id]
+                                ).map_err(db_error)?;
+                                let number: i64 = transaction.query_row(
+                                    "SELECT next_number FROM journal_sequences WHERE organization_id=?1",
+                                    params![organization_id], |row| row.get(0)
+                                ).map_err(db_error)?;
+                                transaction.execute(
+                                    "UPDATE journal_sequences SET next_number=next_number+1 WHERE organization_id=?1",
+                                    params![organization_id]
+                                ).map_err(db_error)?;
+                                number
+                            };
+                            transaction.execute(
+                                "INSERT INTO journal_entries(id,organization_id,accounting_period_id,entry_number,entry_date,description,entry_kind,status,base_currency,reversal_of_entry_id,created_by,posted_at)
+                                 VALUES (?1,?2,?3,?4,?5,?6,'reversal','posted',?7,?8,?9,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+                                params![reversal_id,organization_id,period_id,next_number,date,format!("Reversión de importación: {description}"),currency,artifact_id,reverted_by]
+                            ).map_err(db_error)?;
+                            let mut line_statement = transaction.prepare(
+                                "SELECT account_id,description,credit_minor,debit_minor,currency_code
+                                 FROM journal_entry_lines WHERE organization_id=?1 AND journal_entry_id=?2 ORDER BY sequence"
+                            ).map_err(db_error)?;
+                            let lines = line_statement.query_map(params![organization_id,artifact_id], |row|
+                                Ok((row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?,row.get::<_,i64>(2)?,row.get::<_,i64>(3)?,row.get::<_,String>(4)?))
+                            ).map_err(db_error)?.collect::<Result<Vec<_>,_>>().map_err(db_error)?;
+                            drop(line_statement);
+                            if lines.is_empty() { return Err(format!("el asiento {artifact_id} no tiene líneas para revertir")); }
+                            for (index,(account_id,line_description,debit,credit,line_currency)) in lines.into_iter().enumerate() {
+                                transaction.execute(
+                                    "INSERT INTO journal_entry_lines(id,organization_id,journal_entry_id,account_id,sequence,description,debit_minor,credit_minor,currency_code)
+                                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                                    params![random_id(&transaction,"jel")?,organization_id,reversal_id,account_id,(index+1) as i64,line_description,debit,credit,line_currency]
+                                ).map_err(db_error)?;
+                            }
+                            let changed = transaction.execute(
+                                "UPDATE journal_entries SET status='reversed',reversed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                                 WHERE organization_id=?1 AND id=?2 AND status='posted'",
+                                params![organization_id,artifact_id]
+                            ).map_err(db_error)?;
+                            if changed != 1 { return Err(format!("el asiento {artifact_id} cambió durante la reversión")); }
+                        }
+                        other => return Err(format!("el asiento {artifact_id} tiene un estado no reversible: {other}")),
+                    }
+                }
+                "account" => {
+                    let changed = transaction.execute(
+                        "UPDATE accounts SET is_active=0 WHERE organization_id=?1 AND id=?2 AND is_active=1",
+                        params![organization_id,artifact_id]
+                    ).map_err(db_error)?;
+                    if changed == 0 {
+                        let exists: bool = transaction.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM accounts WHERE organization_id=?1 AND id=?2)",
+                            params![organization_id,artifact_id], |row| row.get(0)
+                        ).map_err(db_error)?;
+                        if !exists { return Err(format!("no se encontró la cuenta importada {artifact_id}")); }
+                    }
+                }
+                other => return Err(format!("tipo de artefacto desconocido: {other}")),
+            }
+        }
+
+        transaction.execute(
+            "UPDATE accounting_import_batches SET status='reverted',reverted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),reverted_by=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             WHERE organization_id=?2 AND id=?3 AND status='confirmed'",
+            params![reverted_by,organization_id,batch_id]
+        ).map_err(db_error)?;
+        transaction.execute(
+            "INSERT INTO audit_logs(id,organization_id,actor_user_id,action,object_type,object_id,old_value_json,new_value_json,source)
+             VALUES (?1,?2,?3,'revert','accounting_import_batch',?4,'{"status":"confirmed"}','{"status":"reverted"}','application')",
+            params![random_id(&transaction,"aud")?,organization_id,reverted_by,batch_id]
+        ).map_err(db_error)?;
+        transaction.commit().map_err(db_error)?;
+        load_batch_after_commit(self,organization_id,batch_id)
+    }
+
     pub fn abort(&self, organization_id: &str, batch_id: &str) -> Result<(), String> {
         let connection = self.connection()?;
         let changed = connection.execute(
