@@ -738,6 +738,56 @@ mod tests {
     }
 
     #[test]
+    fn accounting_import_reads_and_abort_require_organization_membership() {
+        let (path, workspace) = setup_database();
+        let repository = SqliteAccountingImportRepository::new(path.clone());
+        let staging = repository.stage(StageAccountingImportCommand {
+            organization_id: workspace.organization_id.clone(),
+            created_by: workspace.user_id.clone(),
+            source_type: AccountingImportSourceType::ChartOfAccounts,
+            file_name: "catalogo-autorizacion.csv".to_owned(),
+            source_file_hash: "c".repeat(64),
+            source_format: "csv".to_owned(),
+            sheet_name: None,
+            mapping_json: "{}".to_owned(),
+            rows: vec![NormalizedAccountingImportRow {
+                source_row_number: 2,
+                raw_json: "[\"1000\",\"Caja\"]".to_owned(),
+                entry_key: None,
+                date: None,
+                description: None,
+                account_code: Some("1000".to_owned()),
+                account_name: Some("Caja".to_owned()),
+                account_type: Some(AccountType::Asset),
+                normal_balance: Some(NormalBalance::Debit),
+                debit_minor: None,
+                credit_minor: None,
+                balance_minor: None,
+                fingerprint: "account-1000-auth".to_owned(),
+                validation_status: ledgeria_importing_domain::ImportRowStatus::Valid,
+                validation_message: None,
+            }],
+        }).unwrap();
+
+        assert!(repository.get(&workspace.organization_id, &staging.batch.id, "not-a-member").is_err());
+        assert!(repository.list(&workspace.organization_id, "not-a-member").is_err());
+        assert!(repository.abort(&workspace.organization_id, &staging.batch.id, "not-a-member").is_err());
+
+        let still_staged = repository.get(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
+        assert_eq!(still_staged.batch.status, "staged");
+        repository.abort(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
+
+        let connection = open_configured(&path).unwrap();
+        let audit_count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM audit_logs WHERE organization_id=?1 AND actor_user_id=?2 AND action='abort' AND object_id=?3",
+            params![workspace.organization_id, workspace.user_id, staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        assert_eq!(audit_count, 1);
+        drop(connection);
+        cleanup(&path);
+    }
+
+    #[test]
     fn confirming_chart_import_creates_accounts_and_is_idempotently_rejected_afterward() {
         let (path, workspace) = setup_database();
         let repository = SqliteAccountingImportRepository::new(path.clone());
@@ -778,6 +828,11 @@ mod tests {
         ).unwrap();
         assert_eq!(count, 1);
         assert_eq!(artifacts, 1);
+        let confirmation_audit: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM audit_logs WHERE organization_id=?1 AND actor_user_id=?2 AND action='confirm' AND object_type='accounting_import_batch' AND object_id=?3",
+            params![workspace.organization_id, workspace.user_id, staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        assert_eq!(confirmation_audit, 1);
         drop(connection);
         let reverted = repository.revert(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
         assert_eq!(reverted.status, "reverted");
