@@ -101,7 +101,7 @@ jobs:
             grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$appimage_output"
 
       - run:
-          name: Prepare installers and SHA-256 checksums
+          name: Prepare Linux installers and SHA-256 checksums
           command: |
             set -euo pipefail
             mkdir -p release-artifacts/linux
@@ -112,7 +112,89 @@ jobs:
           path: release-artifacts/linux
           destination: kenjibalance-linux-x86_64
 
+  build-windows:
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
+    steps:
+      - checkout
+
+      - run:
+          name: Install Node.js 22
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            choco install nodejs --version=22.14.0 -y --no-progress
+            $env:Path += ";C:\Program Files\nodejs"
+            node --version
+            npm --version
+
+      - run:
+          name: Install Rust toolchain
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $rustup = "$env:TEMP\rustup-init.exe"
+            Invoke-WebRequest -Uri "https://win.rustup.rs/x86_64" -OutFile $rustup
+            & $rustup -y --default-toolchain 1.99.0 --profile minimal --component rustfmt --component clippy
+            if ($LASTEXITCODE -ne 0) { throw "rustup installation failed: $LASTEXITCODE" }
+            $env:Path += ";$env:USERPROFILE\.cargo\bin"
+            rustc --version
+            cargo --version
+
+      - run:
+          name: Install frontend dependencies
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw "npm ci failed: $LASTEXITCODE" }
+
+      - run:
+          name: Validate licensing configuration
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            if ([string]::IsNullOrWhiteSpace($env:KENJIBALANCE_LICENSE_API_URL)) { throw "KENJIBALANCE_LICENSE_API_URL is required" }
+            if ([string]::IsNullOrWhiteSpace($env:KENJIBALANCE_LICENSE_PUBLIC_KEY_B64)) { throw "KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 is required" }
+            if (-not $env:KENJIBALANCE_LICENSE_API_URL.StartsWith("https://")) { throw "License API URL must use HTTPS" }
+
+      - run:
+          name: Build NSIS and MSI installers
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
+            npm run tauri -- build --bundles nsis,msi
+            if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
+
+      - run:
+          name: Smoke-test compiled Windows executable
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $binary = Resolve-Path "target\release\kenjibalance.exe"
+            & $binary --smoke-test
+            if ($LASTEXITCODE -ne 0) { throw "Windows binary smoke test failed: $LASTEXITCODE" }
+
+      - run:
+          name: Prepare Windows installers and SHA-256 checksums
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            New-Item -ItemType Directory -Force "release-artifacts\windows" | Out-Null
+            $bundles = Get-ChildItem -Path "target","apps" -Recurse -File | Where-Object {
+              $_.Extension -eq ".msi" -or $_.Name -like "*setup.exe"
+            }
+            if (-not $bundles) { throw "No Windows installers were generated" }
+            foreach ($bundle in $bundles) {
+              Copy-Item $bundle.FullName "release-artifacts\windows\"
+            }
+            Get-ChildItem "release-artifacts\windows" -File | ForEach-Object {
+              $hash = Get-FileHash $_.FullName -Algorithm SHA256
+              "$($hash.Hash.ToLower())  $($_.Name)"
+            } | Set-Content "release-artifacts\windows\SHA256SUMS.txt"
+
+      - store_artifacts:
+          path: release-artifacts/windows
+          destination: kenjibalance-windows-x86_64
+
 workflows:
-  build-linux-on-demand:
+  build-all-platforms-on-demand:
     jobs:
       - build-linux
+      - build-windows
