@@ -425,55 +425,12 @@ impl SqliteAccountingImportRepository {
                             if deleted != 1 { return Err(format!("no se pudo retirar el borrador {artifact_id}")); }
                         }
                         "posted" => {
-                            let already_reversed: bool = transaction.query_row(
-                                "SELECT EXISTS(SELECT 1 FROM journal_entries WHERE organization_id=?1 AND reversal_of_entry_id=?2)",
-                                params![organization_id,artifact_id], |row| row.get(0)
-                            ).map_err(db_error)?;
-                            if already_reversed { return Err(format!("el asiento {artifact_id} ya tiene una reversión")); }
-
-                            let reversal_id = random_id(&transaction,"je")?;
-                            let next_number: i64 = {
-                                transaction.execute(
-                                    "INSERT INTO journal_sequences(organization_id,next_number) VALUES (?1,1) ON CONFLICT(organization_id) DO NOTHING",
-                                    params![organization_id]
-                                ).map_err(db_error)?;
-                                let number: i64 = transaction.query_row(
-                                    "SELECT next_number FROM journal_sequences WHERE organization_id=?1",
-                                    params![organization_id], |row| row.get(0)
-                                ).map_err(db_error)?;
-                                transaction.execute(
-                                    "UPDATE journal_sequences SET next_number=next_number+1 WHERE organization_id=?1",
-                                    params![organization_id]
-                                ).map_err(db_error)?;
-                                number
-                            };
-                            transaction.execute(
-                                "INSERT INTO journal_entries(id,organization_id,accounting_period_id,entry_number,entry_date,description,entry_kind,status,base_currency,reversal_of_entry_id,created_by,posted_at)
-                                 VALUES (?1,?2,?3,?4,?5,?6,'reversal','posted',?7,?8,?9,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
-                                params![reversal_id,organization_id,period_id,next_number,date,format!("Reversión de importación: {description}"),currency,artifact_id,reverted_by]
-                            ).map_err(db_error)?;
-                            let mut line_statement = transaction.prepare(
-                                "SELECT account_id,description,credit_minor,debit_minor,currency_code
-                                 FROM journal_entry_lines WHERE organization_id=?1 AND journal_entry_id=?2 ORDER BY sequence"
-                            ).map_err(db_error)?;
-                            let lines = line_statement.query_map(params![organization_id,artifact_id], |row|
-                                Ok((row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?,row.get::<_,i64>(2)?,row.get::<_,i64>(3)?,row.get::<_,String>(4)?))
-                            ).map_err(db_error)?.collect::<Result<Vec<_>,_>>().map_err(db_error)?;
-                            drop(line_statement);
-                            if lines.is_empty() { return Err(format!("el asiento {artifact_id} no tiene líneas para revertir")); }
-                            for (index,(account_id,line_description,debit,credit,line_currency)) in lines.into_iter().enumerate() {
-                                transaction.execute(
-                                    "INSERT INTO journal_entry_lines(id,organization_id,journal_entry_id,account_id,sequence,description,debit_minor,credit_minor,currency_code)
-                                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                                    params![random_id(&transaction,"jel")?,organization_id,reversal_id,account_id,(index+1) as i64,line_description,debit,credit,line_currency]
-                                ).map_err(db_error)?;
-                            }
-                            let changed = transaction.execute(
-                                "UPDATE journal_entries SET status='reversed',reversed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                                 WHERE organization_id=?1 AND id=?2 AND status='posted'",
-                                params![organization_id,artifact_id]
-                            ).map_err(db_error)?;
-                            if changed != 1 { return Err(format!("el asiento {artifact_id} cambió durante la reversión")); }
+                            // A posted entry must be reversed through the accounting
+                            // application flow, which requires an explicit date and
+                            // validates the destination accounting period.
+                            return Err(format!(
+                                "el asiento {artifact_id} ya está contabilizado; debe revertirse mediante el flujo de reversión contable con una fecha y período válidos"
+                            ));
                         }
                         other => return Err(format!("el asiento {artifact_id} tiene un estado no reversible: {other}")),
                     }
