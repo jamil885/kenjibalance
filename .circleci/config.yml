@@ -1,0 +1,120 @@
+version: 2.1
+
+jobs:
+  build-linux:
+    machine:
+      image: ubuntu-2204:current
+    resource_class: medium
+    steps:
+      - checkout
+
+      - run:
+          name: Install Linux and Tauri dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y \
+              build-essential curl wget file pkg-config \
+              libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+              libayatana-appindicator3-dev librsvg2-dev
+
+      - run:
+          name: Install Node.js 22
+          command: |
+            curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+            sudo apt-get install -y nodejs
+            node --version
+            npm --version
+
+      - run:
+          name: Install Rust toolchain
+          command: |
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+            echo 'source "$HOME/.cargo/env"' >> "$BASH_ENV"
+            source "$HOME/.cargo/env"
+            rustup toolchain install 1.99.0 --component rustfmt --component clippy
+            rustup default 1.99.0
+            rustc --version
+            cargo --version
+
+      - run:
+          name: Resolve dependency lockfiles
+          command: |
+            source "$HOME/.cargo/env"
+            npm install --package-lock-only --ignore-scripts
+            cargo generate-lockfile
+
+      - run:
+          name: Install frontend dependencies
+          command: npm ci
+
+      - run:
+          name: Verify project invariants and Python tests
+          command: |
+            python3 scripts/verify_release.py
+            python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+      - run:
+          name: Build frontend
+          command: npm run build
+
+      - run:
+          name: Rust format, checks, Clippy and tests
+          command: |
+            source "$HOME/.cargo/env"
+            cargo fmt --all -- --check
+            cargo check --workspace --all-targets --locked
+            cargo clippy --workspace --all-targets --locked -- -D warnings
+            cargo test --workspace --locked
+            cargo run --locked -p kenjibalance-desktop --bin kenjibalance -- --smoke-test
+
+      - run:
+          name: Validate licensing configuration
+          command: |
+            test -n "$KENJIBALANCE_LICENSE_API_URL"
+            test -n "$KENJIBALANCE_LICENSE_PUBLIC_KEY_B64"
+            case "$KENJIBALANCE_LICENSE_API_URL" in
+              https://*) ;;
+              *) echo "License API URL must use HTTPS"; exit 1 ;;
+            esac
+
+      - run:
+          name: Build Debian and AppImage installers
+          command: |
+            source "$HOME/.cargo/env"
+            npm run tauri -- build --bundles deb,appimage
+
+      - run:
+          name: Smoke-test generated installers
+          command: |
+            set -euo pipefail
+            deb="$(find target apps -type f -path '*/bundle/deb/*.deb' -print -quit)"
+            appimage="$(find target apps -type f -path '*/bundle/appimage/*.AppImage' -print -quit)"
+            test -n "$deb"
+            test -n "$appimage"
+            sudo apt-get install -y "$deb"
+            deb_output="$(/usr/bin/kenjibalance --smoke-test)"
+            printf '%s\n' "$deb_output"
+            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$deb_output"
+            chmod +x "$appimage"
+            appimage_output="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --smoke-test)"
+            printf '%s\n' "$appimage_output"
+            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$appimage_output"
+
+      - run:
+          name: Prepare installers and SHA-256 checksums
+          command: |
+            set -euo pipefail
+            mkdir -p release-artifacts/linux
+            find target apps -type f \\
+              \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) \\
+              -exec cp {} release-artifacts/linux/ \\;
+            (cd release-artifacts/linux && sha256sum * > SHA256SUMS.txt)
+
+      - store_artifacts:
+          path: release-artifacts/linux
+          destination: kenjibalance-linux-x86_64
+
+workflows:
+  build-linux-on-demand:
+    jobs:
+      - build-linux
