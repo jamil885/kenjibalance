@@ -105,9 +105,7 @@ jobs:
           command: |
             set -euo pipefail
             mkdir -p release-artifacts/linux
-            find target apps -type f \\
-              \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) \\
-              -exec cp {} release-artifacts/linux/ \\;
+            find target apps -type f \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) -exec cp {} release-artifacts/linux/ \;
             (cd release-artifacts/linux && sha256sum * > SHA256SUMS.txt)
 
       - store_artifacts:
