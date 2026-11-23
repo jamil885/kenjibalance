@@ -432,6 +432,15 @@ impl SqliteAccountingImportRepository {
                                 "el asiento {artifact_id} ya está contabilizado; debe revertirse mediante el flujo de reversión contable con una fecha y período válidos"
                             ));
                         }
+                        "reversed" => {
+                            let has_reversal: bool = transaction.query_row(
+                                "SELECT EXISTS(SELECT 1 FROM journal_entries WHERE organization_id=?1 AND reversal_of_entry_id=?2 AND status IN ('posted','reversed'))",
+                                params![organization_id,artifact_id], |row| row.get(0)
+                            ).map_err(db_error)?;
+                            if !has_reversal {
+                                return Err(format!("el asiento {artifact_id} figura revertido, pero no existe su asiento de reversión"));
+                            }
+                        }
                         other => return Err(format!("el asiento {artifact_id} tiene un estado no reversible: {other}")),
                     }
                 }
