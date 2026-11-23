@@ -125,7 +125,7 @@ export function AccountingImportPage() {
     <section className="banking-header panel">
       <div><p className="section-kicker">Migración de datos</p><h2>Importación contable</h2>
         <p>Configura las columnas y revisa todos los registros antes de guardarlos.</p></div>
-      <span className="phase-badge">Importación · Fase 4</span>
+      <span className="phase-badge">Importación · Fase 5</span>
     </section>
     <section className="panel form-panel page-stack">
       <div><h3>1. Tipo de información</h3><label className="field" htmlFor="accounting-import-type">Tipo de documento</label>
