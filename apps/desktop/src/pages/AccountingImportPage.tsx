@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  abortAccountingImport, confirmAccountingImport, getLocalWorkspace, inspectAccountingImportFile,
+  abortAccountingImport, confirmAccountingImport, getLocalWorkspace, inspectAccountingImportFile, revertAccountingImport,
   previewAccountingImport, stageAccountingImport,
   type AccountingImportFileInspection, type AccountingImportMapping,
   type AccountingImportSourceType, type AccountingImportStaging,
@@ -100,6 +100,22 @@ export function AccountingImportPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
+  async function revertConfirmedBatch() {
+    if (!staging || staging.batch.status !== "confirmed") return;
+    if (!window.confirm("¿Revertir esta importación? Los borradores se retirarán, los asientos contabilizados recibirán asientos de reversión y las cuentas importadas se conservarán desactivadas.")) return;
+    const workspace = await getLocalWorkspace();
+    if (!workspace || workspace.organizationId !== staging.batch.organizationId) {
+      setError("No se pudo verificar el espacio de trabajo de la organización.");
+      return;
+    }
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const batch = await revertAccountingImport(staging.batch.organizationId, staging.batch.id, workspace.userId);
+      setStaging({ ...staging, batch });
+      setNotice("Importación revertida. Se conservaron las evidencias; los asientos contabilizados tienen sus correspondientes asientos de reversión.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setBusy(false); }
+  }
   const mappedCount = useMemo(() => fields.filter(([key]) => !!mapping?.[key]).length, [mapping]);
   const rows = preview?.rows ?? [];
   const validCount = rows.filter(row => row.validationStatus === "valid").length;
@@ -170,7 +186,11 @@ export function AccountingImportPage() {
         </button>
         <button className="secondary-button" type="button" onClick={() => void abortStaging()} disabled={busy}>Cancelar lote</button>
       </div>}
-      {staging.batch.status==="confirmed" && <p>Confirmado. Los asientos creados permanecen como borradores hasta su contabilización explícita.</p>}
+      {staging.batch.status==="confirmed" && <><p>Confirmado. Los asientos creados permanecen como borradores hasta su contabilización explícita.</p>
+        <div className="button-row"><button className="secondary-button" type="button" onClick={() => void revertConfirmedBatch()} disabled={busy}>
+          {busy ? "Revirtiendo…" : "Revertir importación"}
+        </button></div></>}
+      {staging.batch.status==="reverted" && <p>Importación revertida. Las filas y referencias de auditoría permanecen conservadas.</p>}
     </section>}
     <section className="panel"><h3>Protección de tus registros</h3><p>La vista previa no escribe en el libro. El staging es persistente y aislado por organización. La confirmación crea cuentas o borradores de asiento en una transacción atómica. Los balances de comprobación quedan como evidencia de auditoría y nunca se contabilizan asientos automáticamente.</p></section>
   </div>;
