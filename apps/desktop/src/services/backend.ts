@@ -293,6 +293,16 @@ export async function confirmAccountingImport(
   });
 }
 
+export async function revertAccountingImport(
+  organizationId: string,
+  batchId: string,
+  revertedBy: string,
+): Promise<AccountingImportBatch> {
+  return invoke<AccountingImportBatch>("revert_accounting_import", {
+    organizationId, batchId, revertedBy,
+  });
+}
+
 export async function getLocalWorkspace(): Promise<LocalWorkspace | null> {
   return invoke<LocalWorkspace | null>("get_local_workspace");
 }
