@@ -167,7 +167,7 @@ pub fn normalize_accounting_table(
             }
         }
         let raw_json = serde_json::to_string(row).unwrap_or_else(|_| "[]".to_owned());
-        let fingerprint = format!("{}|{}|{}|{}|{}|{}", entry_key.as_deref().unwrap_or(""), date.as_deref().unwrap_or(""), account_code.as_deref().unwrap_or(""), debit.unwrap_or(0), credit.unwrap_or(0), description.as_deref().unwrap_or("").to_lowercase());
+        let fingerprint = format!("{}|{}|{}|{}|{}|{}|{}|{}", entry_key.as_deref().unwrap_or(""), date.as_deref().unwrap_or(""), account_code.as_deref().unwrap_or(""), debit.unwrap_or(0), credit.unwrap_or(0), balance.unwrap_or(0), description.as_deref().unwrap_or("").to_lowercase(), account_name.as_deref().unwrap_or("").to_lowercase());
         NormalizedAccountingImportRow {
             source_row_number: i as i64 + 2, raw_json, entry_key, date, description, account_code,
             account_name, account_type, normal_balance, debit_minor: debit, credit_minor: credit,
