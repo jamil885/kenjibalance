@@ -744,6 +744,26 @@ mod tests {
         assert_eq!(count, 1);
         assert_eq!(artifacts, 1);
         drop(connection);
+        let reverted = repository.revert(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
+        assert_eq!(reverted.status, "reverted");
+        assert!(repository.revert(&workspace.organization_id, &staging.batch.id, &workspace.user_id).is_err());
+        let connection = open_configured(&path).unwrap();
+        let active: i64 = connection.query_row(
+            "SELECT is_active FROM accounts WHERE organization_id=?1 AND code='1000'",
+            params![workspace.organization_id], |record| record.get(0)
+        ).unwrap();
+        let retained_artifacts: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM accounting_import_artifacts WHERE batch_id=?1",
+            params![staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        let audit_count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM audit_logs WHERE object_type='accounting_import_batch' AND object_id=?1 AND action='revert'",
+            params![staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        assert_eq!(active, 0);
+        assert_eq!(retained_artifacts, 1);
+        assert_eq!(audit_count, 1);
+        drop(connection);
         cleanup(&path);
     }
 
@@ -803,6 +823,21 @@ mod tests {
         assert_eq!(artifact_count, 1);
         assert!(repository.confirm(&workspace.organization_id, &staging.batch.id, &workspace.user_id).is_err());
         drop(connection);
+        let reverted = repository.revert(&workspace.organization_id, &staging.batch.id, &workspace.user_id).unwrap();
+        assert_eq!(reverted.status, "reverted");
+        let connection = open_configured(&path).unwrap();
+        let remaining: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM journal_entries WHERE id=?1",
+            params![confirmation.created_journal_entry_ids[0]], |record| record.get(0)
+        ).unwrap();
+        let retained_artifacts: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM accounting_import_artifacts WHERE batch_id=?1",
+            params![staging.batch.id], |record| record.get(0)
+        ).unwrap();
+        assert_eq!(remaining, 0);
+        assert_eq!(retained_artifacts, 1);
+        drop(connection);
+        assert!(repository.revert(&workspace.organization_id, &staging.batch.id, &workspace.user_id).is_err());
         cleanup(&path);
     }
 }
