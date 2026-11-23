@@ -256,7 +256,32 @@ fn has(value: &str, candidates: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{suggest_accounting_mapping, AccountingImportSourceType};
+    use super::{normalize_accounting_table, suggest_accounting_mapping, AccountingImportMapping, AccountingImportSourceType};
+    use crate::{ImportFormat, ParsedTable};
+
+    #[test]
+    fn trial_balance_fingerprint_includes_the_balance_amount() {
+        let mapping = AccountingImportMapping {
+            account_code: Some("Cuenta".to_owned()),
+            balance: Some("Saldo".to_owned()),
+            ..AccountingImportMapping::default()
+        };
+        let first = ParsedTable {
+            format: ImportFormat::Csv,
+            sheet_name: None,
+            headers: vec!["Cuenta".to_owned(), "Saldo".to_owned()],
+            rows: vec![vec!["1000".to_owned(), "125.00".to_owned()]],
+        };
+        let second = ParsedTable {
+            rows: vec![vec!["1000".to_owned(), "250.00".to_owned()]],
+            ..first.clone()
+        };
+
+        let first_row = normalize_accounting_table(&first, &mapping, AccountingImportSourceType::TrialBalance);
+        let second_row = normalize_accounting_table(&second, &mapping, AccountingImportSourceType::TrialBalance);
+
+        assert_ne!(first_row[0].fingerprint, second_row[0].fingerprint);
+    }
 
     #[test]
     fn recognizes_accented_spanish_accounting_headers() {
