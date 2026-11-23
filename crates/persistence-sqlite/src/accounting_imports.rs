@@ -127,11 +127,16 @@ impl SqliteAccountingImportRepository {
             ).map_err(db_error)?;
         }
         transaction.commit().map_err(db_error)?;
-        self.get(&command.organization_id, &batch_id)
+        self.get(&command.organization_id, &batch_id, &command.created_by)
     }
 
-    pub fn get(&self, organization_id: &str, batch_id: &str) -> Result<AccountingImportStaging, String> {
+    pub fn get(&self, organization_id: &str, batch_id: &str, requested_by: &str) -> Result<AccountingImportStaging, String> {
         let connection = self.connection()?;
+        let member: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=?1 AND user_id=?2)",
+            params![organization_id, requested_by], |row| row.get(0)
+        ).map_err(db_error)?;
+        if !member { return Err("el usuario no pertenece a la organización indicada".to_owned()); }
         let batch = load_batch(&connection, organization_id, batch_id)?;
         let mut statement = connection.prepare(
             "SELECT id,source_row_number,raw_json,normalized_json,fingerprint,validation_status,validation_message FROM accounting_import_rows WHERE organization_id=?1 AND batch_id=?2 ORDER BY source_row_number"
@@ -143,8 +148,13 @@ impl SqliteAccountingImportRepository {
         Ok(AccountingImportStaging { batch, rows })
     }
 
-    pub fn list(&self, organization_id: &str) -> Result<Vec<AccountingImportBatch>, String> {
+    pub fn list(&self, organization_id: &str, requested_by: &str) -> Result<Vec<AccountingImportBatch>, String> {
         let connection = self.connection()?;
+        let member: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=?1 AND user_id=?2)",
+            params![organization_id, requested_by], |row| row.get(0)
+        ).map_err(db_error)?;
+        if !member { return Err("el usuario no pertenece a la organización indicada".to_owned()); }
         let mut statement = connection.prepare(
             "SELECT id,organization_id,source_type,original_name,source_sha256,status,total_rows,valid_rows,invalid_rows,duplicate_rows,created_at FROM accounting_import_batches WHERE organization_id=?1 ORDER BY created_at DESC"
         ).map_err(db_error)?;
@@ -366,6 +376,11 @@ impl SqliteAccountingImportRepository {
             "UPDATE accounting_import_batches SET status='confirmed',confirmed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id=?1 AND id=?2 AND status='validated'",
             params![organization_id,batch_id]
         ).map_err(db_error)?;
+        transaction.execute(
+            "INSERT INTO audit_logs(id,organization_id,actor_user_id,action,object_type,object_id,old_value_json,new_value_json,source)
+             VALUES (?1,?2,?3,'confirm','accounting_import_batch',?4,'{\"status\":\"validated\"}','{\"status\":\"confirmed\"}','application')",
+            params![random_id(&transaction,"aud")?,organization_id,confirmed_by,batch_id]
+        ).map_err(db_error)?;
         transaction.commit().map_err(db_error)?;
 
         Ok(AccountingImportConfirmation {
@@ -474,13 +489,25 @@ impl SqliteAccountingImportRepository {
         load_batch_after_commit(self,organization_id,batch_id)
     }
 
-    pub fn abort(&self, organization_id: &str, batch_id: &str) -> Result<(), String> {
-        let connection = self.connection()?;
-        let changed = connection.execute(
+    pub fn abort(&self, organization_id: &str, batch_id: &str, aborted_by: &str) -> Result<(), String> {
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
+        let member: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM organization_members WHERE organization_id=?1 AND user_id=?2)",
+            params![organization_id, aborted_by], |row| row.get(0)
+        ).map_err(db_error)?;
+        if !member { return Err("el usuario no pertenece a la organización indicada".to_owned()); }
+        let changed = transaction.execute(
             "UPDATE accounting_import_batches SET status='aborted',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id=?1 AND id=?2 AND status IN ('staged','validated')",
             params![organization_id,batch_id]
         ).map_err(db_error)?;
         if changed != 1 { return Err("lote inexistente o que ya no puede cancelarse".to_owned()); }
+        transaction.execute(
+            "INSERT INTO audit_logs(id,organization_id,actor_user_id,action,object_type,object_id,old_value_json,new_value_json,source)
+             VALUES (?1,?2,?3,'abort','accounting_import_batch',?4,'{\"status\":\"staged_or_validated\"}','{\"status\":\"aborted\"}','application')",
+            params![random_id(&transaction,"aud")?,organization_id,aborted_by,batch_id]
+        ).map_err(db_error)?;
+        transaction.commit().map_err(db_error)?;
         Ok(())
     }
 }
