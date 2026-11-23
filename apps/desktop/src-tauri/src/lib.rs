@@ -525,6 +525,17 @@ fn abort_accounting_import(
 }
 
 #[tauri::command]
+fn revert_accounting_import(
+    organization_id: String,
+    batch_id: String,
+    reverted_by: String,
+    state: State<'_, AppState>,
+) -> Result<ledgeria_persistence_sqlite::AccountingImportBatch, String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone())
+        .revert(&organization_id, &batch_id, &reverted_by)
+}
+
+#[tauri::command]
 fn confirm_accounting_import(
     organization_id: String,
     batch_id: String,
@@ -793,6 +804,7 @@ pub fn run() {
             list_accounting_import_batches,
             abort_accounting_import,
             confirm_accounting_import,
+            revert_accounting_import,
             preview_bank_import,
             confirm_bank_import,
             list_bank_match_candidates,
