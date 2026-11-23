@@ -408,14 +408,13 @@ impl SqliteAccountingImportRepository {
         for (kind, artifact_id) in artifacts {
             match kind.as_str() {
                 "journal_entry" => {
-                    let entry: Option<(String,String,String,String,String)> = transaction.query_row(
-                        "SELECT status,accounting_period_id,entry_date,description,base_currency
-                         FROM journal_entries WHERE organization_id=?1 AND id=?2",
+                    let entry_status: Option<String> = transaction.query_row(
+                        "SELECT status FROM journal_entries WHERE organization_id=?1 AND id=?2",
                         params![organization_id,artifact_id],
-                        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?))
+                        |row| row.get(0)
                     ).optional().map_err(db_error)?;
-                    let (entry_status,period_id,date,description,currency) =
-                        entry.ok_or_else(|| format!("no se encontró el asiento importado {artifact_id}"))?;
+                    let entry_status =
+                        entry_status.ok_or_else(|| format!("no se encontró el asiento importado {artifact_id}"))?;
                     match entry_status.as_str() {
                         "draft" => {
                             let deleted = transaction.execute(
