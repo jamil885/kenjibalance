@@ -83,11 +83,11 @@ jobs:
             sudo apt-get install -y "$deb"
             deb_output="$(/usr/bin/kenjibalance --smoke-test)"
             printf '%s\n' "$deb_output"
-            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$deb_output"
+            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' \<<<"$deb_output"
             chmod +x "$appimage"
             appimage_output="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --smoke-test)"
             printf '%s\n' "$appimage_output"
-            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' <<<"$appimage_output"
+            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' \<<<"$appimage_output"
       - run:
           name: Prepare Linux installers and SHA-256 checksums
           command: |
