@@ -41,7 +41,7 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     let backup_path = root.join("kenjibalance-smoke.kenjibackup");
 
     let mut database = Database::open(&database_path).map_err(|error| error.to_string())?;
-    require(database.schema_version().map_err(|error| error.to_string())? == 7, "schema_version != 7")?;
+    require(database.schema_version().map_err(|error| error.to_string())? == 8, "schema_version != 8")?;
     let workspace = database
         .create_local_workspace("KenjiBalance Smoke Test")
         .map_err(|error| error.to_string())?;
@@ -154,7 +154,7 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
         .map_err(|error| error.to_string())?;
 
     let restored = Database::open(&database_path).map_err(|error| error.to_string())?;
-    require(restored.schema_version().map_err(|error| error.to_string())? == 7, "restore cambió la versión del schema")?;
+    require(restored.schema_version().map_err(|error| error.to_string())? == 8, "restore cambió la versión del schema")?;
     let restored_workspace = restored
         .local_workspace()
         .map_err(|error| error.to_string())?
@@ -165,7 +165,7 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     )?;
 
     Ok(format!(
-        "KENJIBALANCE_SMOKE_TEST_OK schema=7 organization={} amount_minor={} backup=verified_restored",
+        "KENJIBALANCE_SMOKE_TEST_OK schema=8 organization={} amount_minor={} backup=verified_restored",
         workspace.organization_id, SMOKE_AMOUNT_MINOR
     ))
 }

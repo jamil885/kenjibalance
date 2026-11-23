@@ -23,6 +23,7 @@ export type NavigationItem = {
 export const navigationItems: readonly NavigationItem[] = [
   { path: "/dashboard", label: "Dashboard", icon: "dashboard", phase: 1, description: "Resumen financiero y operativo." },
   { path: "/contabilidad", label: "Contabilidad", icon: "accounting", phase: 2, description: "Catálogo, períodos, asientos, diario y mayor." },
+  { path: "/importacion-contable", label: "Importación contable", icon: "documents", phase: 2, description: "Revisión e incorporación controlada de archivos contables." },
   { path: "/operaciones", label: "Operaciones", icon: "operations", phase: 3, description: "Ingresos, costos, gastos, pasivos y patrimonio." },
   { path: "/bancos", label: "Bancos", icon: "banking", phase: 4, description: "Cuentas financieras, importación y conciliación." },
   { path: "/cuentas-por-cobrar", label: "Cuentas por cobrar", icon: "receivables", phase: 3, description: "Documentos pendientes y cobros." },

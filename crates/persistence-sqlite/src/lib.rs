@@ -4,6 +4,7 @@ mod banking;
 mod reporting;
 mod fiscal;
 mod reliability;
+mod accounting_imports;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ pub use banking::SqliteBankingRepository;
 pub use reporting::SqliteReportingRepository;
 pub use fiscal::SqliteFiscalRepository;
 pub use reliability::SqliteReliabilityRepository;
+pub use accounting_imports::{AccountingImportBatch, AccountingImportConfirmation, AccountingImportStagedRow, AccountingImportStaging, SqliteAccountingImportRepository, StageAccountingImportCommand};
 
 const FOUNDATION_MIGRATION: &str = include_str!("../../../database/migrations/0001_foundation.sql");
 const ACCOUNTING_MIGRATION: &str = include_str!("../../../database/migrations/0002_accounting_engine.sql");
@@ -26,6 +28,9 @@ const BANKING_MIGRATION: &str = include_str!("../../../database/migrations/0004_
 const REPORTING_MIGRATION: &str = include_str!("../../../database/migrations/0005_reporting.sql");
 const FISCAL_MIGRATION: &str = include_str!("../../../database/migrations/0006_fiscal_panama.sql");
 const RELIABILITY_MIGRATION: &str = include_str!("../../../database/migrations/0007_security_reliability.sql");
+const ACCOUNTING_IMPORT_MIGRATION: &str = include_str!("../../../database/migrations/0008_accounting_imports.sql");
+const ACCOUNTING_IMPORT_AUDIT_MIGRATION: &str = include_str!("../../../database/migrations/0009_accounting_import_audit_guards.sql");
+const ACCOUNTING_IMPORT_REVERSAL_MIGRATION: &str = include_str!("../../../database/migrations/0010_accounting_import_reversal.sql");
 
 #[derive(Debug, Error)]
 pub enum DatabaseError {
@@ -51,6 +56,9 @@ const MIGRATIONS: &[Migration] = &[
     Migration { version: 5, name: "reporting", sql: REPORTING_MIGRATION },
     Migration { version: 6, name: "fiscal_panama", sql: FISCAL_MIGRATION },
     Migration { version: 7, name: "security_reliability", sql: RELIABILITY_MIGRATION },
+    Migration { version: 8, name: "accounting_imports", sql: ACCOUNTING_IMPORT_MIGRATION },
+    Migration { version: 9, name: "accounting_import_audit_guards", sql: ACCOUNTING_IMPORT_AUDIT_MIGRATION },
+    Migration { version: 10, name: "accounting_import_reversal", sql: ACCOUNTING_IMPORT_REVERSAL_MIGRATION },
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -242,6 +250,6 @@ mod tests {
         let count: i64 = connection
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| row.get(0))
             .expect("count migrations");
-        assert_eq!(count, 7);
+        assert_eq!(count, 10);
     }
 }

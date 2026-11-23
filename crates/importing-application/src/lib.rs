@@ -2,7 +2,7 @@ use std::{fs, path::{Path, PathBuf}};
 
 use calamine::{open_workbook_auto, Reader};
 use csv::ReaderBuilder;
-use ledgeria_importing_domain::{suggest_bank_mapping, BankColumnMapping, ImportFileInspection, ImportFormat, NormalizedBankRow, ParsedTable, normalize_bank_table};
+use ledgeria_importing_domain::{suggest_bank_mapping, BankColumnMapping, ImportFileInspection, ImportFormat, NormalizedBankRow, ParsedTable, normalize_bank_table, AccountingImportFileInspection, AccountingImportMapping, AccountingImportSourceType, NormalizedAccountingImportRow, suggest_accounting_mapping, normalize_accounting_table};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -29,6 +29,18 @@ pub struct PreparedBankImport {
     pub file_name:String, pub source_file_hash:String, pub format:ImportFormat, pub sheet_name:Option<String>, pub rows:Vec<NormalizedBankRow>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedAccountingImport {
+    pub file_name: String,
+    pub source_file_hash: String,
+    pub format: ImportFormat,
+    pub sheet_name: Option<String>,
+    pub source_type: AccountingImportSourceType,
+    pub headers: Vec<String>,
+    pub rows: Vec<NormalizedAccountingImportRow>,
+}
+
 #[derive(Default)]
 pub struct ImportingService;
 impl ImportingService {
@@ -36,6 +48,20 @@ impl ImportingService {
         let path=Path::new(path); let (table,sheets)=parse_table(path,sheet_name)?;
         let file_name=file_name(path); let suggested_mapping=suggest_bank_mapping(&table.headers);
         Ok(ImportFileInspection{file_name,format:table.format,available_sheets:sheets,sheet_name:table.sheet_name.clone(),headers:table.headers.clone(),sample_rows:table.rows.iter().take(8).cloned().collect(),suggested_mapping})
+    }
+    pub fn suggest_accounting_mapping(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType) -> Result<AccountingImportFileInspection, ImportApplicationError> {
+        let path = Path::new(path);
+        let (table, sheets) = parse_table(path, sheet_name)?;
+        let mapping = suggest_accounting_mapping(&table.headers, source_type);
+        Ok(AccountingImportFileInspection { file_name: file_name(path), format: table.format, available_sheets: sheets, sheet_name: table.sheet_name.clone(), headers: table.headers.clone(), sample_rows: table.rows.iter().take(8).cloned().collect(), suggested_mapping: mapping })
+    }
+    pub fn prepare_accounting_import(&self, path: &str, sheet_name: Option<&str>, source_type: AccountingImportSourceType, mapping: &AccountingImportMapping) -> Result<PreparedAccountingImport, ImportApplicationError> {
+        let path = Path::new(path);
+        let bytes = fs::read(path)?;
+        let source_file_hash = format!("{:x}", Sha256::digest(&bytes));
+        let (table, _) = parse_table(path, sheet_name)?;
+        let rows = normalize_accounting_table(&table, mapping, source_type);
+        Ok(PreparedAccountingImport { file_name: file_name(path), source_file_hash, format: table.format, sheet_name: table.sheet_name.clone(), source_type, headers: table.headers, rows })
     }
     pub fn prepare_bank_import(&self,path:&str,sheet_name:Option<&str>,mapping:&BankColumnMapping)->Result<PreparedBankImport,ImportApplicationError>{
         let path=Path::new(path); let bytes=fs::read(path)?; let hash=format!("{:x}",Sha256::digest(&bytes));
@@ -63,5 +89,5 @@ fn parse_spreadsheet(path:&Path,format:ImportFormat,sheet_name:Option<&str>)->Re
     let rows=iter.map(|row|row.iter().map(|c|c.to_string().trim().to_owned()).collect()).collect();
     Ok((ParsedTable{format,sheet_name:Some(selected),headers,rows},sheets))
 }
-fn detect_delimiter(bytes:&[u8])->u8{let first=bytes.split(|b|*b==b'\n').next().unwrap_or(bytes);[(b',',first.iter().filter(|b|**b==b',').count()),(b';',first.iter().filter(|b|**b==b';').count()),(b'\t',first.iter().filter(|b|**b==b'\t').count())].into_iter().max_by_key(|(_,n)|*n).map(|(d,_)|d).unwrap_or(b',')}
+fn detect_delimiter(bytes:&[u8])->u8{let end=bytes.iter().position(|b|*b==b'\n').unwrap_or(bytes.len());let first=&bytes[..end];[(b',',first.iter().filter(|b|**b==b',').count()),(b';',first.iter().filter(|b|**b==b';').count()),(b'\t',first.iter().filter(|b|**b==b'\t').count())].into_iter().max_by_key(|(_,n)|*n).map(|(d,_)|d).unwrap_or(b',')}
 fn file_name(path:&Path)->String{path.file_name().and_then(|v|v.to_str()).map(str::to_owned).unwrap_or_else(||PathBuf::from(path).display().to_string())}

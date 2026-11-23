@@ -51,7 +51,13 @@ pub struct BankTransaction {
     pub reference:Option<String>, pub source_kind:BankTransactionSource, pub import_batch_id:Option<String>,
     pub fingerprint:Option<String>, pub is_matched:bool, pub journal_entry_line_id:Option<String>, pub is_reconciled:bool,
 }
-impl BankTransaction { pub fn validate(&self)->Result<(),BankingError>{ if self.amount_minor<=0{return Err(BankingError::NonPositiveAmount)} if self.description.trim().is_empty(){return Err(BankingError::EmptyDescription)} Ok(()) } }
+impl BankTransaction {
+    pub fn validate(&self)->Result<(),BankingError>{
+        if self.amount_minor<=0{return Err(BankingError::NonPositiveAmount)}
+        if self.description.trim().is_empty(){return Err(BankingError::EmptyDescription)}
+        Ok(())
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

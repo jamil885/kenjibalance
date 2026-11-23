@@ -13,6 +13,41 @@ export type FoundationStatus = {
   reliabilityEngine: "phase_7";
 };
 
+export type AccountingImportSourceType = "general_journal" | "general_ledger" | "trial_balance" | "chart_of_accounts";
+
+export type AccountingImportMapping = {
+  entryKey: string | null;
+  date: string | null;
+  description: string | null;
+  accountCode: string | null;
+  accountName: string | null;
+  accountType: string | null;
+  normalBalance: string | null;
+  debit: string | null;
+  credit: string | null;
+  balance: string | null;
+  decimalSeparator: "dot" | "comma" | null;
+  dateOrder: "dmy" | "mdy" | "ymd" | null;
+};
+
+export type ImportFileInspection = {
+  fileName: string;
+  format: "csv" | "xlsx" | "xls" | "xlsb" | "ods";
+  availableSheets: string[];
+  sheetName: string | null;
+  headers: string[];
+  sampleRows: string[][];
+  suggestedMapping: {
+    date: string | null; description: string | null; amount: string | null;
+    debit: string | null; credit: string | null; balance: string | null;
+    reference: string | null; decimalSeparator: "dot" | "comma" | null;
+  };
+};
+
+export type AccountingImportFileInspection = Omit<ImportFileInspection, "suggestedMapping"> & {
+  suggestedMapping: AccountingImportMapping;
+};
+
 export type LocalWorkspace = {
   userId: string;
   organizationId: string;
@@ -143,6 +178,129 @@ export type ReportRange = {
 
 export async function getFoundationStatus(): Promise<FoundationStatus> {
   return invoke<FoundationStatus>("get_foundation_status");
+}
+
+export async function inspectAccountingImportFile(filePath: string, sourceType: AccountingImportSourceType, sheetName?: string | null): Promise<AccountingImportFileInspection> {
+  return invoke<AccountingImportFileInspection>("inspect_accounting_import_file", { filePath, sheetName: sheetName ?? null, sourceType });
+}
+
+export type AccountingImportBatch = {
+  id: string;
+  organizationId: string;
+  sourceType: string;
+  fileName: string;
+  sourceFileHash: string;
+  status: string;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  duplicateRows: number;
+  createdAt: string;
+};
+
+export type AccountingImportStagedRow = {
+  id: string;
+  sourceRowNumber: number;
+  rawJson: string;
+  normalizedJson: string;
+  fingerprint: string | null;
+  validationStatus: "valid" | "invalid" | "possible_duplicate";
+  validationMessage: string | null;
+};
+
+export type AccountingImportStaging = {
+  batch: AccountingImportBatch;
+  rows: AccountingImportStagedRow[];
+};
+
+export type AccountingImportConfirmation = {
+  batch: AccountingImportBatch;
+  createdAccountIds: string[];
+  createdJournalEntryIds: string[];
+};
+
+export type PreparedAccountingImport = {
+  fileName: string;
+  sourceFileHash: string;
+  format: "csv" | "xlsx" | "xls" | "xlsb" | "ods";
+  sheetName: string | null;
+  sourceType: AccountingImportSourceType;
+  headers: string[];
+  rows: Array<{
+    sourceRowNumber: number;
+    rawJson: string;
+    entryKey: string | null;
+    date: string | null;
+    description: string | null;
+    accountCode: string | null;
+    accountName: string | null;
+    accountType: AccountType | null;
+    normalBalance: NormalBalance | null;
+    debitMinor: number | null;
+    creditMinor: number | null;
+    balanceMinor: number | null;
+    fingerprint: string;
+    validationStatus: "valid" | "invalid" | "possible_duplicate";
+    validationMessage: string | null;
+  }>;
+};
+
+export async function previewAccountingImport(
+  filePath: string,
+  sourceType: AccountingImportSourceType,
+  mapping: AccountingImportMapping,
+  sheetName?: string | null,
+): Promise<PreparedAccountingImport> {
+  return invoke<PreparedAccountingImport>("preview_accounting_import", {
+    filePath, sourceType, mapping, sheetName: sheetName ?? null,
+  });
+}
+
+export async function stageAccountingImport(
+  filePath: string,
+  sourceType: AccountingImportSourceType,
+  mapping: AccountingImportMapping,
+  organizationId: string,
+  createdBy: string,
+  expectedSourceFileHash: string,
+  sheetName?: string | null,
+): Promise<AccountingImportStaging> {
+  return invoke<AccountingImportStaging>("stage_accounting_import", {
+    filePath, sourceType, mapping, organizationId, createdBy,
+    expectedSourceFileHash, sheetName: sheetName ?? null,
+  });
+}
+
+export async function getAccountingImportStaging(organizationId: string, batchId: string, requestedBy: string): Promise<AccountingImportStaging> {
+  return invoke<AccountingImportStaging>("get_accounting_import_staging", { organizationId, batchId, requestedBy });
+}
+
+export async function listAccountingImportBatches(organizationId: string, requestedBy: string): Promise<AccountingImportBatch[]> {
+  return invoke<AccountingImportBatch[]>("list_accounting_import_batches", { organizationId, requestedBy });
+}
+
+export async function abortAccountingImport(organizationId: string, batchId: string, abortedBy: string): Promise<void> {
+  return invoke<void>("abort_accounting_import", { organizationId, batchId, abortedBy });
+}
+
+export async function confirmAccountingImport(
+  organizationId: string,
+  batchId: string,
+  confirmedBy: string,
+): Promise<AccountingImportConfirmation> {
+  return invoke<AccountingImportConfirmation>("confirm_accounting_import", {
+    organizationId, batchId, confirmedBy,
+  });
+}
+
+export async function revertAccountingImport(
+  organizationId: string,
+  batchId: string,
+  revertedBy: string,
+): Promise<AccountingImportBatch> {
+  return invoke<AccountingImportBatch>("revert_accounting_import", {
+    organizationId, batchId, revertedBy,
+  });
 }
 
 export async function getLocalWorkspace(): Promise<LocalWorkspace | null> {
@@ -445,7 +603,7 @@ export type BankColumnMapping = {
   date: string | null; description: string | null; amount: string | null; debit: string | null; credit: string | null;
   balance: string | null; reference: string | null; decimalSeparator: DecimalSeparator | null;
 };
-export type ImportFileInspection = {
+export type BankImportFileInspection = {
   fileName: string; format: ImportFormat; availableSheets: string[]; sheetName: string | null; headers: string[]; sampleRows: string[][]; suggestedMapping: BankColumnMapping;
 };
 export type BankImportRowPreview = {
@@ -467,7 +625,7 @@ export async function listBankAccounts(organizationId: string): Promise<BankAcco
 export async function getBankAccountSummary(organizationId: string, bankAccountId: string): Promise<BankAccountSummary> { return invoke<BankAccountSummary>("get_bank_account_summary", { organizationId, bankAccountId }); }
 export async function createManualBankTransaction(command: CreateManualBankTransactionCommand): Promise<BankTransaction> { return invoke<BankTransaction>("create_manual_bank_transaction", { command }); }
 export async function listBankTransactions(organizationId: string, bankAccountId: string): Promise<BankTransaction[]> { return invoke<BankTransaction[]>("list_bank_transactions", { organizationId, bankAccountId }); }
-export async function inspectBankImportFile(filePath: string, sheetName: string | null = null): Promise<ImportFileInspection> { return invoke<ImportFileInspection>("inspect_bank_import_file", { filePath, sheetName }); }
+export async function inspectBankImportFile(filePath: string, sheetName: string | null = null): Promise<BankImportFileInspection> { return invoke<BankImportFileInspection>("inspect_bank_import_file", { filePath, sheetName }); }
 export async function previewBankImport(command: PreviewBankImportFileCommand): Promise<BankImportPreview> { return invoke<BankImportPreview>("preview_bank_import", { command }); }
 export async function confirmBankImport(organizationId: string, batchId: string, selectedRowIds: string[], createdBy: string): Promise<BankTransaction[]> { return invoke<BankTransaction[]>("confirm_bank_import", { command: { organizationId, batchId, selectedRowIds, createdBy } }); }
 export async function listBankMatchCandidates(organizationId: string, bankTransactionId: string): Promise<MatchCandidate[]> { return invoke<MatchCandidate[]>("list_bank_match_candidates", { organizationId, bankTransactionId }); }

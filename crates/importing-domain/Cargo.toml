@@ -9,4 +9,5 @@ license.workspace = true
 ledgeria-accounting-domain = { path = "../accounting-domain" }
 ledgeria-banking-domain = { path = "../banking-domain" }
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true

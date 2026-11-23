@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "../components/layout/AppShell";
 import { AccountingPage } from "../pages/AccountingPage";
+import { AccountingImportPage } from "../pages/AccountingImportPage";
 import { AccessGatePage } from "../pages/AccessGatePage";
 import { AssetsPage } from "../pages/AssetsPage";
 import { AuditPage } from "../pages/AuditPage";
@@ -208,6 +209,7 @@ export function App() {
       />
     );
   } else if (route === "/contabilidad") page = <AccountingPage />;
+  else if (route === "/importacion-contable") page = <AccountingImportPage />;
   else if (route === "/operaciones") page = <OperationsPage />;
   else if (route === "/bancos") page = <BankingPage />;
   else if (route === "/cuentas-por-cobrar") page = <OpenItemsPage mode="receivable" />;

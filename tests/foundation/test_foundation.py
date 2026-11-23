@@ -80,6 +80,7 @@ class FoundationUiTests(unittest.TestCase):
             [
                 "Dashboard",
                 "Contabilidad",
+                "Importación contable",
                 "Operaciones",
                 "Bancos",
                 "Cuentas por cobrar",

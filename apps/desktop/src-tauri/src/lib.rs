@@ -9,7 +9,7 @@ use ledgeria_accounting_application::{
     CreatePeriodCommand, LedgerQuery, ReportRange, ReverseJournalEntryCommand, UpdateAccountCommand,
 };
 use ledgeria_accounting_domain::{Account, AccountingPeriod, GeneralLedgerReport, JournalEntry, TrialBalanceRow};
-use ledgeria_persistence_sqlite::{Database, LocalWorkspace, SqliteAccountingRepository, SqliteBankingRepository, SqliteOperationsRepository, SqliteReportingRepository, SqliteFiscalRepository, SqliteReliabilityRepository};
+use ledgeria_persistence_sqlite::{AccountingImportConfirmation, AccountingImportStaging, Database, LocalWorkspace, SqliteAccountingImportRepository, StageAccountingImportCommand, SqliteAccountingRepository, SqliteBankingRepository, SqliteOperationsRepository, SqliteReportingRepository, SqliteFiscalRepository, SqliteReliabilityRepository};
 use ledgeria_shared_kernel::APP_NAME;
 use ledgeria_banking_application::{
     BankImportPreview, BankingService, ConfirmBankImportCommand, CreateBankAccountCommand,
@@ -17,8 +17,8 @@ use ledgeria_banking_application::{
     StartReconciliationCommand,
 };
 use ledgeria_banking_domain::{BankAccount, BankAccountSummary, BankTransaction, MatchCandidate, Reconciliation};
-use ledgeria_importing_application::ImportingService;
-use ledgeria_importing_domain::{BankColumnMapping, ImportFileInspection};
+use ledgeria_importing_application::{ImportingService, PreparedAccountingImport};
+use ledgeria_importing_domain::{AccountingImportFileInspection, AccountingImportMapping, AccountingImportSourceType, BankColumnMapping, ImportFileInspection};
 use ledgeria_operations_application::{
     CreatePayableCommand, CreateReceivableCommand, OperationsService, PartyCommand,
     RecordDepreciationCommand, RecordEquityMovementCommand, RecordOperationCommand,
@@ -449,6 +449,107 @@ fn inspect_bank_import_file(file_path: String, sheet_name: Option<String>) -> Re
 }
 
 #[tauri::command]
+fn inspect_accounting_import_file(file_path: String, sheet_name: Option<String>, source_type: AccountingImportSourceType) -> Result<AccountingImportFileInspection, String> {
+    ImportingService.suggest_accounting_mapping(&file_path, sheet_name.as_deref(), source_type).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn preview_accounting_import(
+    file_path: String,
+    sheet_name: Option<String>,
+    source_type: AccountingImportSourceType,
+    mapping: AccountingImportMapping,
+) -> Result<PreparedAccountingImport, String> {
+    ImportingService
+        .prepare_accounting_import(&file_path, sheet_name.as_deref(), source_type, &mapping)
+        .map_err(|error| error.to_string())
+}
+
+// Tauri commands expose each input as a named invoke argument; keep this boundary explicit.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+fn stage_accounting_import(
+    file_path: String,
+    sheet_name: Option<String>,
+    source_type: AccountingImportSourceType,
+    mapping: AccountingImportMapping,
+    organization_id: String,
+    created_by: String,
+    expected_source_file_hash: String,
+    state: State<'_, AppState>,
+) -> Result<AccountingImportStaging, String> {
+    let prepared = ImportingService
+        .prepare_accounting_import(&file_path, sheet_name.as_deref(), source_type, &mapping)
+        .map_err(|error| error.to_string())?;
+    if !prepared.source_file_hash.eq_ignore_ascii_case(&expected_source_file_hash) {
+        return Err("el archivo cambió desde que se generó la vista previa; vuelve a generar la vista previa antes de guardar".to_owned());
+    }
+    let mapping_json = serde_json::to_string(&mapping).map_err(|error| error.to_string())?;
+    SqliteAccountingImportRepository::new(state.database_path.clone()).stage(StageAccountingImportCommand {
+        organization_id,
+        created_by,
+        source_type,
+        file_name: prepared.file_name,
+        source_file_hash: prepared.source_file_hash,
+        source_format: prepared.format.as_str().to_owned(),
+        sheet_name: prepared.sheet_name,
+        mapping_json,
+        rows: prepared.rows,
+    })
+}
+
+#[tauri::command]
+fn get_accounting_import_staging(
+    organization_id: String,
+    batch_id: String,
+    requested_by: String,
+    state: State<'_, AppState>,
+) -> Result<AccountingImportStaging, String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone()).get(&organization_id, &batch_id, &requested_by)
+}
+
+#[tauri::command]
+fn list_accounting_import_batches(
+    organization_id: String,
+    requested_by: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ledgeria_persistence_sqlite::AccountingImportBatch>, String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone()).list(&organization_id, &requested_by)
+}
+
+#[tauri::command]
+fn abort_accounting_import(
+    organization_id: String,
+    batch_id: String,
+    aborted_by: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone()).abort(&organization_id, &batch_id, &aborted_by)
+}
+
+#[tauri::command]
+fn revert_accounting_import(
+    organization_id: String,
+    batch_id: String,
+    reverted_by: String,
+    state: State<'_, AppState>,
+) -> Result<ledgeria_persistence_sqlite::AccountingImportBatch, String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone())
+        .revert(&organization_id, &batch_id, &reverted_by)
+}
+
+#[tauri::command]
+fn confirm_accounting_import(
+    organization_id: String,
+    batch_id: String,
+    confirmed_by: String,
+    state: State<'_, AppState>,
+) -> Result<AccountingImportConfirmation, String> {
+    SqliteAccountingImportRepository::new(state.database_path.clone())
+        .confirm(&organization_id, &batch_id, &confirmed_by)
+}
+
+#[tauri::command]
 fn preview_bank_import(command: PreviewBankImportFileCommand, state: State<'_, AppState>) -> Result<BankImportPreview, String> {
     let prepared = ImportingService
         .prepare_bank_import(&command.file_path, command.sheet_name.as_deref(), &command.mapping)
@@ -699,6 +800,14 @@ pub fn run() {
             create_manual_bank_transaction,
             list_bank_transactions,
             inspect_bank_import_file,
+            inspect_accounting_import_file,
+            preview_accounting_import,
+            stage_accounting_import,
+            get_accounting_import_staging,
+            list_accounting_import_batches,
+            abort_accounting_import,
+            confirm_accounting_import,
+            revert_accounting_import,
             preview_bank_import,
             confirm_bank_import,
             list_bank_match_candidates,

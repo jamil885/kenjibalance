@@ -15,7 +15,7 @@ class Phase4StructureTests(unittest.TestCase):
         source=(ROOT/"crates/persistence-sqlite/src/lib.rs").read_text(encoding="utf-8")
         self.assertIn('version: 4, name: "banking"', source)
         self.assertIn("0004_banking.sql", source)
-        self.assertRegex(source, r"assert_eq!\(count, [4-9][0-9]*\)")
+        self.assertRegex(source, r"assert_eq!\(count,\s*(?:[4-9]|[1-9][0-9]+)\)")
 
     def test_import_engine_has_preview_mapping_csv_and_spreadsheet_adapters(self):
         importing=(ROOT/"crates/importing-application/src/lib.rs").read_text(encoding="utf-8")

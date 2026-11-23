@@ -10,7 +10,7 @@ def main():
  if r.returncode:return r.returncode
  db=sqlite3.connect(':memory:');db.execute('pragma foreign_keys=on')
  migrations=sorted((ROOT/'database/migrations').glob('*.sql'))
- if [p.name[:4] for p in migrations]!=['0001','0002','0003','0004','0005','0006','0007']:fail('secuencia de migraciones inesperada')
+ if [p.name[:4] for p in migrations]!=['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010']:fail('secuencia de migraciones inesperada')
  for p in migrations:db.executescript(p.read_text(encoding='utf-8'))
  required={'accounts','journal_entries','operations','bank_transactions','cash_flow_account_roles','fiscal_profiles','tax_declarations','audit_logs','documents','backups'}
  tables={r[0] for r in db.execute("select name from sqlite_master where type='table'")}
