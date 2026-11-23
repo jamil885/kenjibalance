@@ -375,9 +375,9 @@ impl SqliteAccountingImportRepository {
         })
     }
 
-    /// Reverts the artifacts of a confirmed import without mutating posted history.
-    /// Draft entries are removed; posted entries receive a posted reversing entry.
-    /// Imported accounts are retained and deactivated.
+    /// Reverts a confirmed import atomically without deleting its audit evidence.
+    /// Draft entries are removed; imported accounts are retained and deactivated.
+    /// Posted entries must use the accounting reversal workflow with an explicit period.
     pub fn revert(&self, organization_id: &str, batch_id: &str, reverted_by: &str) -> Result<AccountingImportBatch, String> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_error)?;
