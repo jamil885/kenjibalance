@@ -468,7 +468,7 @@ impl SqliteAccountingImportRepository {
         ).map_err(db_error)?;
         transaction.execute(
             "INSERT INTO audit_logs(id,organization_id,actor_user_id,action,object_type,object_id,old_value_json,new_value_json,source)
-             VALUES (?1,?2,?3,'revert','accounting_import_batch',?4,'{"status":"confirmed"}','{"status":"reverted"}','application')",
+             VALUES (?1,?2,?3,'revert','accounting_import_batch',?4,'{\"status\":\"confirmed\"}','{\"status\":\"reverted\"}','application')",
             params![random_id(&transaction,"aud")?,organization_id,reverted_by,batch_id]
         ).map_err(db_error)?;
         transaction.commit().map_err(db_error)?;
