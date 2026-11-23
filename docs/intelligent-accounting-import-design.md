@@ -1,84 +1,55 @@
-# Intelligent Accounting Import — Technical Design
+# Intelligent Accounting Import — Implemented Design
 
 Branch: `feature/intelligent-accounting-import`
 
 ## Goal
 
-Add a controlled migration workflow for accounting source files. Imports must be staged, validated, reviewed, and explicitly committed. Existing banking imports remain independent and unchanged.
+Provide a controlled, organization-scoped workflow for importing accounting source files. Every import is inspected, normalized, validated, staged, and explicitly confirmed. Parsing and preview never write to the accounting ledger.
 
-## Repository findings
+## Supported source types
 
-- Desktop frontend: React + TypeScript; Tauri 2 commands in `apps/desktop/src-tauri/src/lib.rs`.
-- Accounting domain/application: `crates/accounting-domain` and `crates/accounting-application`.
-- SQLite persistence and sequential migrations: `crates/persistence-sqlite`, migrations 0001–0007.
-- Existing file reader: `crates/importing-application`, using `calamine` for spreadsheets and `csv` for CSV.
-- Existing bank import pipeline already inspects headers, normalizes rows, fingerprints transactions, stages batches, and requires explicit confirmation.
-- Existing accounting posting rules enforce valid periods, active/postable accounts, currency consistency, minimum two lines, and balanced debit/credit totals. Posted journal entries are immutable.
-- Documents are stored separately by the reliability/document service and deduplicated by SHA-256.
-
-## Import types and their semantics
-
-1. **Chart of accounts** — map external code, name, parent code, account type, normal balance, and postability. Resolve parents before children. Never silently overwrite existing accounts; require explicit mapping or skip/create decisions.
-2. **General journal** — group rows by source entry identifier; each group becomes one balanced journal entry. Preserve source entry number/reference in import metadata, not as KenjiBalance's generated sequence number.
-3. **General ledger** — treat as account-level movements. Reconstruct journal entries only if the source contains enough counter-account or transaction-group information to prove double-entry. Otherwise import as reconciliation evidence or opening balances only after explicit user choice; never fabricate counterpart accounts.
-4. **Trial balance** — import account-level debit/credit balances as opening balances or validation data. A trial balance alone cannot recreate historical journal detail.
-5. **Financial statements** — parse as verification/reference data, not journal transactions.
-6. **Receivables/payables/assets** — separate later adapters because they must populate operational subledgers as well as the general ledger.
-7. **Invoices, receipts, vouchers and PDFs** — initially archive as managed documents; OCR/extraction is a later capability and must remain review-first.
+- **Chart of accounts:** creates new top-level, active, postable accounts. Existing codes and duplicate codes in the source file are rejected; existing accounts are never overwritten.
+- **General journal:** groups source rows by entry identifier and accounting date. Every group must contain at least two lines, use active/postable accounts, belong to an open accounting period, and balance debits and credits.
+- **General ledger:** uses the same guarded reconstruction rules as general journal. A source must provide an entry identifier, date, account code, debit, and credit for each movement; ambiguous exports are rejected rather than guessed.
+- **Trial balance:** is retained as validated import evidence only. It does not create journal entries or mutate ledger balances.
 
 ## Workflow
 
-1. Inspect file metadata, sheets, headers, and sample rows.
-2. Detect likely document type from headers and user confirmation.
-3. Map columns and configure date/decimal conventions.
-4. Normalize rows while retaining source row numbers and raw row data.
-5. Validate required fields, account mappings, dates, currencies, grouping, duplicate fingerprints, and debit/credit equality.
-6. Show a preview with valid, warning, duplicate, and invalid counts and row-level messages.
-7. Commit only selected valid data inside a single SQLite transaction per import batch.
-8. Write an audit event and retain source file name, SHA-256, selected sheet, mappings, actor, timestamp, and created record identifiers.
-9. Provide a safe cancellation path before commit. Never delete or rewrite posted entries to undo a migration; use explicit reversals for posted accounting records.
+1. Inspect CSV or spreadsheet headers, sheets, and sample rows.
+2. Suggest a column mapping; the user can adjust mappings, decimal separator, and date order.
+3. Generate a complete normalized preview. Changing the mapping invalidates the prior preview.
+4. Re-read the file before staging and compare its SHA-256 with the preview hash.
+5. Stage rows and batch metadata atomically in SQLite, scoped to the organization.
+6. Revalidate against current accounts, periods, and other import batches at confirmation time.
+7. Confirm atomically. Chart rows create accounts; journal/ledger rows create draft entries only. No import operation posts journal entries.
+8. Record confirmation, cancellation, and reversal events in the audit log.
+9. Revert a confirmed batch explicitly: draft journal entries are removed, imported accounts are retained but deactivated, and source rows/artifact references remain as audit evidence.
 
-## Proposed implementation sequence
+## Safety and invariants
 
-### Milestone 1 — reusable accounting file inspection and staging
-- Add accounting import document types, mapping DTOs, normalized row DTOs, and a preview contract.
-- Reuse spreadsheet/CSV parsing and source hash calculation.
-- Add batch metadata and staged row persistence in a new migration (0008).
-- Add Tauri commands for inspect, preview, and batch listing/cancellation.
-- Add a dedicated Import & Migration page with file selection, sheet selection, mapping, and mandatory preview.
-- No accounting balances are changed in this milestone.
+- Organization membership is checked for staging, reading, listing, confirming, cancelling, and reversing batches.
+- SHA-256 prevents staging the same source file twice for the same organization and source type.
+- Row fingerprints detect repeated source movements and trial-balance amounts.
+- Batch state transitions are constrained by SQLite triggers.
+- Confirmed/reverted source rows and artifact links are immutable.
+- Confirmation and reversal use immediate SQLite transactions.
+- Journal entries are created through the existing draft persistence helpers and are never posted by import.
+- A posted journal entry cannot be silently deleted or changed. If a batch contains a posted entry, reverse that entry first through the normal accounting workflow with an explicit date and valid period; then retry batch reversal.
+- Imported accounts are never deleted during reversal, preserving account history and references.
 
-### Milestone 2 — chart of accounts
-- Add account classification mapping and hierarchy resolution.
-- Add transactional create/skip/link behavior and duplicate protection.
-- Test parent ordering, duplicate codes, existing chart behavior, and organization isolation.
+## Current limitations
 
-### Milestone 3 — general journal
-- Group rows by source entry key.
-- Require every group to balance and reference an existing active/postable account and open/adjustment period.
-- Create draft entries in one atomic batch; offer explicit posting only after successful preview.
-- Preserve source references and idempotency keys.
+- Account hierarchy and parent-account mapping are not imported yet. Imported chart accounts are top-level and postable; review the chart before using them for posting.
+- Trial balances are evidence only. Opening-balance conversion is not implemented.
+- General-ledger reconstruction is intentionally limited to exports with reliable entry grouping and balanced debit/credit lines.
+- Reversal of posted entries is a separate accounting action and is not automatically generated by the import reversal command.
+- The original file is identified by filename, sheet, mapping, raw row data, and SHA-256; the source file itself is not copied into managed document storage by this workflow.
+- Financial statements, receivables/payables, fixed assets, and PDFs/OCR are outside this import adapter.
 
-### Milestone 4 — trial balance and general ledger
-- Support opening balances with an explicit effective date and opening-equity balancing policy chosen by the user.
-- Use ledger data to verify existing entries or import reconstructable transaction groups only.
-- Reject ambiguous or unbalanced reconstruction.
+## Validation
 
-### Milestone 5 — operational subledgers and document extraction
-- Add separate adapters for receivables, payables, assets, and source-document links.
-- PDFs and scanned documents remain archived until reviewed extraction is available.
+The desktop workspace has been checked with Rust formatting, Clippy with warnings denied, all Rust workspace tests, and the frontend production build. The release verifier also checks migration sequence, required schema objects, fiscal source metadata, workspace manifests, and TypeScript types. Run the full release verifier and CI workflows again after any code changes.
 
-## Non-negotiable safeguards
+## Delivery status
 
-- Organization-scoped foreign keys and validation on every command.
-- No automatic posting during file parsing or preview.
-- No implicit account creation or classification guessing at commit time.
-- No duplicate batch commit; source hash and normalized content fingerprints provide idempotency.
-- No bypass of existing accounting domain validation or SQLite posting triggers.
-- Atomic writes for each confirmed batch.
-- Clear warnings when the source does not contain enough detail to reconstruct accounting history.
-- Tests for malformed rows, mixed decimal separators, invalid dates, duplicate imports, unbalanced journals, closed periods, and transaction rollback.
-
-## Current implementation boundary
-
-This document records the audited design and implementation sequence. The branch is intentionally isolated. No production accounting records or main-branch files have been changed by this design step.
+Phase 5 is implemented on this feature branch. The pull request remains a draft and has not been merged. No production deployment has been performed.
