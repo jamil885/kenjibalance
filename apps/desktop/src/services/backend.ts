@@ -271,16 +271,16 @@ export async function stageAccountingImport(
   });
 }
 
-export async function getAccountingImportStaging(organizationId: string, batchId: string): Promise<AccountingImportStaging> {
-  return invoke<AccountingImportStaging>("get_accounting_import_staging", { organizationId, batchId });
+export async function getAccountingImportStaging(organizationId: string, batchId: string, requestedBy: string): Promise<AccountingImportStaging> {
+  return invoke<AccountingImportStaging>("get_accounting_import_staging", { organizationId, batchId, requestedBy });
 }
 
-export async function listAccountingImportBatches(organizationId: string): Promise<AccountingImportBatch[]> {
-  return invoke<AccountingImportBatch[]>("list_accounting_import_batches", { organizationId });
+export async function listAccountingImportBatches(organizationId: string, requestedBy: string): Promise<AccountingImportBatch[]> {
+  return invoke<AccountingImportBatch[]>("list_accounting_import_batches", { organizationId, requestedBy });
 }
 
-export async function abortAccountingImport(organizationId: string, batchId: string): Promise<void> {
-  return invoke<void>("abort_accounting_import", { organizationId, batchId });
+export async function abortAccountingImport(organizationId: string, batchId: string, abortedBy: string): Promise<void> {
+  return invoke<void>("abort_accounting_import", { organizationId, batchId, abortedBy });
 }
 
 export async function confirmAccountingImport(
