@@ -102,7 +102,7 @@ export function AccountingImportPage() {
   }
   async function revertConfirmedBatch() {
     if (!staging || staging.batch.status !== "confirmed") return;
-    if (!window.confirm("¿Revertir esta importación? Los borradores se retirarán, los asientos contabilizados recibirán asientos de reversión y las cuentas importadas se conservarán desactivadas.")) return;
+    if (!window.confirm("¿Revertir esta importación? Los borradores se retirarán y las cuentas importadas se conservarán desactivadas. Si algún asiento ya fue contabilizado, la operación completa se rechazará y deberás revertirlo primero desde el flujo contable con una fecha y período válidos.")) return;
     const workspace = await getLocalWorkspace();
     if (!workspace || workspace.organizationId !== staging.batch.organizationId) {
       setError("No se pudo verificar el espacio de trabajo de la organización.");
@@ -112,7 +112,7 @@ export function AccountingImportPage() {
     try {
       const batch = await revertAccountingImport(staging.batch.organizationId, staging.batch.id, workspace.userId);
       setStaging({ ...staging, batch });
-      setNotice("Importación revertida. Se conservaron las evidencias; los asientos contabilizados tienen sus correspondientes asientos de reversión.");
+      setNotice("Importación revertida. Se retiraron los borradores, se desactivaron las cuentas importadas y se conservaron las evidencias de auditoría.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
