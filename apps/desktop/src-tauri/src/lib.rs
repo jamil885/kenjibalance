@@ -502,26 +502,29 @@ fn stage_accounting_import(
 fn get_accounting_import_staging(
     organization_id: String,
     batch_id: String,
+    requested_by: String,
     state: State<'_, AppState>,
 ) -> Result<AccountingImportStaging, String> {
-    SqliteAccountingImportRepository::new(state.database_path.clone()).get(&organization_id, &batch_id)
+    SqliteAccountingImportRepository::new(state.database_path.clone()).get(&organization_id, &batch_id, &requested_by)
 }
 
 #[tauri::command]
 fn list_accounting_import_batches(
     organization_id: String,
+    requested_by: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<ledgeria_persistence_sqlite::AccountingImportBatch>, String> {
-    SqliteAccountingImportRepository::new(state.database_path.clone()).list(&organization_id)
+    SqliteAccountingImportRepository::new(state.database_path.clone()).list(&organization_id, &requested_by)
 }
 
 #[tauri::command]
 fn abort_accounting_import(
     organization_id: String,
     batch_id: String,
+    aborted_by: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    SqliteAccountingImportRepository::new(state.database_path.clone()).abort(&organization_id, &batch_id)
+    SqliteAccountingImportRepository::new(state.database_path.clone()).abort(&organization_id, &batch_id, &aborted_by)
 }
 
 #[tauri::command]
