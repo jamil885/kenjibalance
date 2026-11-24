@@ -15,9 +15,9 @@ class Phase3StructureTests(unittest.TestCase):
 
     def test_migration_runner_registers_phase3(self):
         source = (ROOT / "crates" / "persistence-sqlite" / "src" / "lib.rs").read_text(encoding="utf-8")
-        self.assertIn('version: 3, name: "operations"', source)
+        self.assertRegex(source, r'version:\s*3,\s*name:\s*"operations"')
         self.assertIn("0003_operations.sql", source)
-        self.assertIn('version: 3, name: "operations"', source)
+        self.assertRegex(source, r'version:\s*3,\s*name:\s*"operations"')
 
     def test_operations_use_accounting_engine_and_atomic_persistence(self):
         service = (ROOT / "crates" / "operations-application" / "src" / "service.rs").read_text(encoding="utf-8")
@@ -33,10 +33,10 @@ class Phase3StructureTests(unittest.TestCase):
     def test_phase3_routes_are_real_pages(self):
         app = (ROOT / "apps" / "desktop" / "src" / "app" / "App.tsx").read_text(encoding="utf-8")
         for route, marker in [
-            ('/operaciones', '<OperationsPage />'),
-            ('/cuentas-por-cobrar', '<OpenItemsPage mode="receivable" />'),
-            ('/cuentas-por-pagar', '<OpenItemsPage mode="payable" />'),
-            ('/activos', '<AssetsPage />'),
+            ("/operaciones", "<OperationsPage />"),
+            ("/cuentas-por-cobrar", '<OpenItemsPage mode="receivable" />'),
+            ("/cuentas-por-pagar", '<OpenItemsPage mode="payable" />'),
+            ("/activos", "<AssetsPage />"),
         ]:
             self.assertIn(f'route === "{route}"', app)
             self.assertIn(marker, app)
@@ -54,7 +54,13 @@ class Phase3StructureTests(unittest.TestCase):
 
     def test_no_phase4_or_fiscal_implementation_leaked_into_phase3(self):
         migration = (ROOT / "database" / "migrations" / "0003_operations.sql").read_text(encoding="utf-8").lower()
-        forbidden_create = ["create table bank_accounts", "create table bank_transactions", "create table reconciliations", "create table tax_rules", "create table tax_declarations"]
+        forbidden_create = [
+            "create table bank_accounts",
+            "create table bank_transactions",
+            "create table reconciliations",
+            "create table tax_rules",
+            "create table tax_declarations",
+        ]
         for marker in forbidden_create:
             self.assertNotIn(marker, migration)
 
