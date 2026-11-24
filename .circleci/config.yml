@@ -103,6 +103,8 @@ jobs:
     machine:
       image: windows-server-2022-gui:current
     resource_class: windows.medium
+    environment:
+      RUSTUP_TOOLCHAIN: "1.99.0"
     steps:
       - checkout
       - run:
@@ -121,7 +123,7 @@ jobs:
             Invoke-WebRequest -Uri "https://win.rustup.rs/x86_64" -OutFile $rustup
             & $rustup -y --default-toolchain 1.99.0 --profile minimal --component rustfmt --component clippy
             if ($LASTEXITCODE -ne 0) { throw "rustup installation failed: $LASTEXITCODE" }
-            $env:Path += ";$env:USERPROFILE\.cargo\bin"
+            $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
             rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
             if ($LASTEXITCODE -ne 0) { throw "Rust 1.99.0 installation failed: $LASTEXITCODE" }
             rustup default 1.99.0
@@ -132,8 +134,7 @@ jobs:
           name: Resolve dependency lockfiles
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
-            $env:RUSTUP_TOOLCHAIN = "1.99.0"
+            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
             rustup run 1.99.0 rustc --version
             npm install --package-lock-only --ignore-scripts
             if ($LASTEXITCODE -ne 0) { throw "npm lockfile resolution failed: $LASTEXITCODE" }
@@ -143,7 +144,7 @@ jobs:
           name: Install frontend dependencies
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
+            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
             npm ci
             if ($LASTEXITCODE -ne 0) { throw "npm ci failed: $LASTEXITCODE" }
       - run:
@@ -157,9 +158,13 @@ jobs:
           name: Build NSIS and MSI installers
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
+            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
             $env:RUSTUP_TOOLCHAIN = "1.99.0"
-            rustup run 1.99.0 rustc --version
+            Write-Host "Resolved cargo: $((Get-Command cargo).Source)"
+            Write-Host "Resolved rustc: $((Get-Command rustc).Source)"
+            cargo --version
+            rustc --version
+            if ((rustc --version) -notmatch '^rustc 1\.99\.0 ') { throw "Expected rustc 1.99.0 on PATH" }
             npm run tauri -- build --bundles nsis,msi
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
       - run:
