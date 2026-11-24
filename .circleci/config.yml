@@ -155,6 +155,13 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($env:KENJIBALANCE_LICENSE_PUBLIC_KEY_B64)) { throw "KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 is required" }
             if (-not $env:KENJIBALANCE_LICENSE_API_URL.StartsWith("https://")) { throw "License API URL must use HTTPS" }
       - run:
+          name: Run Windows application smoke test
+          shell: powershell.exe -ExecutionPolicy Bypass
+          command: |
+            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
+            cargo run --locked -p kenjibalance-desktop --bin kenjibalance -- --smoke-test
+            if ($LASTEXITCODE -ne 0) { throw "Windows application smoke test failed: $LASTEXITCODE" }
+      - run:
           name: Build NSIS and MSI installers
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
@@ -167,13 +174,6 @@ jobs:
             if ((rustc --version) -notmatch '^rustc 1\.99\.0 ') { throw "Expected rustc 1.99.0 on PATH" }
             npm run tauri -- build --bundles=nsis,msi
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
-      - run:
-          name: Smoke-test compiled Windows executable
-          shell: powershell.exe -ExecutionPolicy Bypass
-          command: |
-            $binary = Resolve-Path "target\release\kenjibalance.exe"
-            & $binary --smoke-test
-            if ($LASTEXITCODE -ne 0) { throw "Windows binary smoke test failed: $LASTEXITCODE" }
       - run:
           name: Prepare Windows installers and SHA-256 checksums
           shell: powershell.exe -ExecutionPolicy Bypass
