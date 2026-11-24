@@ -11,7 +11,7 @@ jobs:
           name: Install Linux and Tauri dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y \
+            sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y \
               build-essential curl wget file pkg-config \
               libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
               libayatana-appindicator3-dev librsvg2-dev
@@ -19,7 +19,7 @@ jobs:
           name: Install Node.js 22
           command: |
             curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-            sudo apt-get install -y nodejs
+            sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y nodejs
             node --version
             npm --version
       - run:
@@ -80,20 +80,20 @@ jobs:
             appimage="$(find target apps -type f -path '*/bundle/appimage/*.AppImage' -print -quit)"
             test -n "$deb"
             test -n "$appimage"
-            sudo apt-get install -y "$deb"
+            sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y "$deb"
             deb_output="$(/usr/bin/kenjibalance --smoke-test)"
             printf '%s\n' "$deb_output"
-            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' \<<<"$deb_output"
+            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' \\<<<"$deb_output"
             chmod +x "$appimage"
             appimage_output="$(APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --smoke-test)"
             printf '%s\n' "$appimage_output"
-            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' \<<<"$appimage_output"
+            grep -q '^KENJIBALANCE_SMOKE_TEST_OK ' \\<<<"$appimage_output"
       - run:
           name: Prepare Linux installers and SHA-256 checksums
           command: |
             set -euo pipefail
             mkdir -p release-artifacts/linux
-            find target apps -type f \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) -exec cp {} release-artifacts/linux/ \;
+            find target apps -type f \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) -exec cp {} release-artifacts/linux/ \\;
             (cd release-artifacts/linux && sha256sum * > SHA256SUMS.txt)
       - store_artifacts:
           path: release-artifacts/linux
@@ -112,18 +112,18 @@ jobs:
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
             choco install nodejs --version=22.14.0 -y --no-progress
-            $env:Path += ";C:\Program Files\nodejs"
+            $env:Path += ";C:\\Program Files\\nodejs"
             node --version
             npm --version
       - run:
           name: Install Rust toolchain
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $rustup = "$env:TEMP\rustup-init.exe"
+            $rustup = "$env:TEMP\\rustup-init.exe"
             Invoke-WebRequest -Uri "https://win.rustup.rs/x86_64" -OutFile $rustup
             & $rustup -y --default-toolchain 1.99.0 --profile minimal --component rustfmt --component clippy
             if ($LASTEXITCODE -ne 0) { throw "rustup installation failed: $LASTEXITCODE" }
-            $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+            $env:Path = "$env:USERPROFILE\\.cargo\\bin;$env:Path"
             rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
             if ($LASTEXITCODE -ne 0) { throw "Rust 1.99.0 installation failed: $LASTEXITCODE" }
             rustup default 1.99.0
@@ -134,7 +134,7 @@ jobs:
           name: Resolve dependency lockfiles
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
+            $env:Path = "$env:USERPROFILE\\.cargo\\bin;C:\\Program Files\\nodejs;$env:Path"
             rustup run 1.99.0 rustc --version
             npm install --package-lock-only --ignore-scripts
             if ($LASTEXITCODE -ne 0) { throw "npm lockfile resolution failed: $LASTEXITCODE" }
@@ -144,7 +144,7 @@ jobs:
           name: Install frontend dependencies
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
+            $env:Path = "$env:USERPROFILE\\.cargo\\bin;C:\\Program Files\\nodejs;$env:Path"
             npm ci
             if ($LASTEXITCODE -ne 0) { throw "npm ci failed: $LASTEXITCODE" }
       - run:
@@ -158,14 +158,14 @@ jobs:
           name: Run Windows application smoke test
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
+            $env:Path = "$env:USERPROFILE\\.cargo\\bin;C:\\Program Files\\nodejs;$env:Path"
             cargo run --locked -p kenjibalance-desktop --bin kenjibalance -- --smoke-test
             if ($LASTEXITCODE -ne 0) { throw "Windows application smoke test failed: $LASTEXITCODE" }
       - run:
           name: Build NSIS and MSI installers
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
+            $env:Path = "$env:USERPROFILE\\.cargo\\bin;C:\\Program Files\\nodejs;$env:Path"
             $env:RUSTUP_TOOLCHAIN = "1.99.0"
             Write-Host "Resolved cargo: $((Get-Command cargo).Source)"
             Write-Host "Resolved rustc: $((Get-Command rustc).Source)"
@@ -178,18 +178,18 @@ jobs:
           name: Prepare Windows installers and SHA-256 checksums
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
-            New-Item -ItemType Directory -Force "release-artifacts\windows" | Out-Null
+            New-Item -ItemType Directory -Force "release-artifacts\\windows" | Out-Null
             $bundles = Get-ChildItem -Path "target","apps" -Recurse -File | Where-Object {
               $_.Extension -eq ".msi" -or $_.Name -like "*setup.exe"
             }
             if (-not $bundles) { throw "No Windows installers were generated" }
             foreach ($bundle in $bundles) {
-              Copy-Item $bundle.FullName "release-artifacts\windows\"
+              Copy-Item $bundle.FullName "release-artifacts\\windows\\"
             }
-            Get-ChildItem "release-artifacts\windows" -File | ForEach-Object {
+            Get-ChildItem "release-artifacts\\windows" -File | ForEach-Object {
               $hash = Get-FileHash $_.FullName -Algorithm SHA256
               "$($hash.Hash.ToLower())  $($_.Name)"
-            } | Set-Content "release-artifacts\windows\SHA256SUMS.txt"
+            } | Set-Content "release-artifacts\\windows\\SHA256SUMS.txt"
       - store_artifacts:
           path: release-artifacts/windows
           destination: kenjibalance-windows-x86_64
