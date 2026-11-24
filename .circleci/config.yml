@@ -122,13 +122,19 @@ jobs:
             & $rustup -y --default-toolchain 1.99.0 --profile minimal --component rustfmt --component clippy
             if ($LASTEXITCODE -ne 0) { throw "rustup installation failed: $LASTEXITCODE" }
             $env:Path += ";$env:USERPROFILE\.cargo\bin"
-            rustc --version
-            cargo --version
+            rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
+            if ($LASTEXITCODE -ne 0) { throw "Rust 1.99.0 installation failed: $LASTEXITCODE" }
+            rustup default 1.99.0
+            if ($LASTEXITCODE -ne 0) { throw "Could not set Rust 1.99.0 as default" }
+            rustup run 1.99.0 rustc --version
+            rustup run 1.99.0 cargo --version
       - run:
           name: Resolve dependency lockfiles
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
             $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
+            $env:RUSTUP_TOOLCHAIN = "1.99.0"
+            rustup run 1.99.0 rustc --version
             npm install --package-lock-only --ignore-scripts
             if ($LASTEXITCODE -ne 0) { throw "npm lockfile resolution failed: $LASTEXITCODE" }
             cargo generate-lockfile
@@ -152,6 +158,8 @@ jobs:
           shell: powershell.exe -ExecutionPolicy Bypass
           command: |
             $env:Path += ";C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin"
+            $env:RUSTUP_TOOLCHAIN = "1.99.0"
+            rustup run 1.99.0 rustc --version
             npm run tauri -- build --bundles nsis,msi
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
       - run:
