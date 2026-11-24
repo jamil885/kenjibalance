@@ -1,10 +1,10 @@
 mod accounting;
-mod operations;
-mod banking;
-mod reporting;
-mod fiscal;
-mod reliability;
 mod accounting_imports;
+mod banking;
+mod fiscal;
+mod operations;
+mod reliability;
+mod reporting;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,23 +14,31 @@ use serde::Serialize;
 use thiserror::Error;
 
 pub use accounting::SqliteAccountingRepository;
-pub use operations::SqliteOperationsRepository;
+pub use accounting_imports::{
+    AccountingImportBatch, AccountingImportConfirmation, AccountingImportStagedRow,
+    AccountingImportStaging, SqliteAccountingImportRepository, StageAccountingImportCommand,
+};
 pub use banking::SqliteBankingRepository;
-pub use reporting::SqliteReportingRepository;
 pub use fiscal::SqliteFiscalRepository;
+pub use operations::SqliteOperationsRepository;
 pub use reliability::SqliteReliabilityRepository;
-pub use accounting_imports::{AccountingImportBatch, AccountingImportConfirmation, AccountingImportStagedRow, AccountingImportStaging, SqliteAccountingImportRepository, StageAccountingImportCommand};
+pub use reporting::SqliteReportingRepository;
 
 const FOUNDATION_MIGRATION: &str = include_str!("../../../database/migrations/0001_foundation.sql");
-const ACCOUNTING_MIGRATION: &str = include_str!("../../../database/migrations/0002_accounting_engine.sql");
+const ACCOUNTING_MIGRATION: &str =
+    include_str!("../../../database/migrations/0002_accounting_engine.sql");
 const OPERATIONS_MIGRATION: &str = include_str!("../../../database/migrations/0003_operations.sql");
 const BANKING_MIGRATION: &str = include_str!("../../../database/migrations/0004_banking.sql");
 const REPORTING_MIGRATION: &str = include_str!("../../../database/migrations/0005_reporting.sql");
 const FISCAL_MIGRATION: &str = include_str!("../../../database/migrations/0006_fiscal_panama.sql");
-const RELIABILITY_MIGRATION: &str = include_str!("../../../database/migrations/0007_security_reliability.sql");
-const ACCOUNTING_IMPORT_MIGRATION: &str = include_str!("../../../database/migrations/0008_accounting_imports.sql");
-const ACCOUNTING_IMPORT_AUDIT_MIGRATION: &str = include_str!("../../../database/migrations/0009_accounting_import_audit_guards.sql");
-const ACCOUNTING_IMPORT_REVERSAL_MIGRATION: &str = include_str!("../../../database/migrations/0010_accounting_import_reversal.sql");
+const RELIABILITY_MIGRATION: &str =
+    include_str!("../../../database/migrations/0007_security_reliability.sql");
+const ACCOUNTING_IMPORT_MIGRATION: &str =
+    include_str!("../../../database/migrations/0008_accounting_imports.sql");
+const ACCOUNTING_IMPORT_AUDIT_MIGRATION: &str =
+    include_str!("../../../database/migrations/0009_accounting_import_audit_guards.sql");
+const ACCOUNTING_IMPORT_REVERSAL_MIGRATION: &str =
+    include_str!("../../../database/migrations/0010_accounting_import_reversal.sql");
 
 #[derive(Debug, Error)]
 pub enum DatabaseError {
@@ -49,16 +57,56 @@ struct Migration {
 }
 
 const MIGRATIONS: &[Migration] = &[
-    Migration { version: 1, name: "foundation", sql: FOUNDATION_MIGRATION },
-    Migration { version: 2, name: "accounting_engine", sql: ACCOUNTING_MIGRATION },
-    Migration { version: 3, name: "operations", sql: OPERATIONS_MIGRATION },
-    Migration { version: 4, name: "banking", sql: BANKING_MIGRATION },
-    Migration { version: 5, name: "reporting", sql: REPORTING_MIGRATION },
-    Migration { version: 6, name: "fiscal_panama", sql: FISCAL_MIGRATION },
-    Migration { version: 7, name: "security_reliability", sql: RELIABILITY_MIGRATION },
-    Migration { version: 8, name: "accounting_imports", sql: ACCOUNTING_IMPORT_MIGRATION },
-    Migration { version: 9, name: "accounting_import_audit_guards", sql: ACCOUNTING_IMPORT_AUDIT_MIGRATION },
-    Migration { version: 10, name: "accounting_import_reversal", sql: ACCOUNTING_IMPORT_REVERSAL_MIGRATION },
+    Migration {
+        version: 1,
+        name: "foundation",
+        sql: FOUNDATION_MIGRATION,
+    },
+    Migration {
+        version: 2,
+        name: "accounting_engine",
+        sql: ACCOUNTING_MIGRATION,
+    },
+    Migration {
+        version: 3,
+        name: "operations",
+        sql: OPERATIONS_MIGRATION,
+    },
+    Migration {
+        version: 4,
+        name: "banking",
+        sql: BANKING_MIGRATION,
+    },
+    Migration {
+        version: 5,
+        name: "reporting",
+        sql: REPORTING_MIGRATION,
+    },
+    Migration {
+        version: 6,
+        name: "fiscal_panama",
+        sql: FISCAL_MIGRATION,
+    },
+    Migration {
+        version: 7,
+        name: "security_reliability",
+        sql: RELIABILITY_MIGRATION,
+    },
+    Migration {
+        version: 8,
+        name: "accounting_imports",
+        sql: ACCOUNTING_IMPORT_MIGRATION,
+    },
+    Migration {
+        version: 9,
+        name: "accounting_import_audit_guards",
+        sql: ACCOUNTING_IMPORT_AUDIT_MIGRATION,
+    },
+    Migration {
+        version: 10,
+        name: "accounting_import_reversal",
+        sql: ACCOUNTING_IMPORT_REVERSAL_MIGRATION,
+    },
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -89,7 +137,10 @@ impl Database {
         configure_connection(&connection)?;
         apply_migrations(&mut connection)?;
 
-        Ok(Self { connection, path: path.to_path_buf() })
+        Ok(Self {
+            connection,
+            path: path.to_path_buf(),
+        })
     }
 
     pub fn schema_version(&self) -> Result<i64, DatabaseError> {
@@ -118,28 +169,34 @@ impl Database {
     }
 
     pub fn local_workspace(&self) -> Result<Option<LocalWorkspace>, DatabaseError> {
-        let workspace = self.connection.query_row(
-            "SELECT u.id, o.id, o.legal_name, o.base_currency\n\
+        let workspace = self
+            .connection
+            .query_row(
+                "SELECT u.id, o.id, o.legal_name, o.base_currency\n\
                FROM organization_members m\n\
                JOIN users u ON u.id = m.user_id\n\
                JOIN organizations o ON o.id = m.organization_id\n\
               WHERE u.is_active = 1\n\
               ORDER BY m.created_at, o.created_at\n\
               LIMIT 1",
-            [],
-            |row| {
-                Ok(LocalWorkspace {
-                    user_id: row.get(0)?,
-                    organization_id: row.get(1)?,
-                    organization_name: row.get(2)?,
-                    base_currency: row.get(3)?,
-                })
-            },
-        ).optional()?;
+                [],
+                |row| {
+                    Ok(LocalWorkspace {
+                        user_id: row.get(0)?,
+                        organization_id: row.get(1)?,
+                        organization_name: row.get(2)?,
+                        base_currency: row.get(3)?,
+                    })
+                },
+            )
+            .optional()?;
         Ok(workspace)
     }
 
-    pub fn create_local_workspace(&mut self, legal_name: &str) -> Result<LocalWorkspace, DatabaseError> {
+    pub fn create_local_workspace(
+        &mut self,
+        legal_name: &str,
+    ) -> Result<LocalWorkspace, DatabaseError> {
         let legal_name = legal_name.trim();
         if legal_name.is_empty() {
             return Err(DatabaseError::EmptyOrganizationName);
@@ -149,16 +206,14 @@ impl Database {
         }
 
         let transaction = self.connection.transaction()?;
-        let user_id: String = transaction.query_row(
-            "SELECT 'usr_' || lower(hex(randomblob(16)))",
-            [],
-            |row| row.get(0),
-        )?;
-        let organization_id: String = transaction.query_row(
-            "SELECT 'org_' || lower(hex(randomblob(16)))",
-            [],
-            |row| row.get(0),
-        )?;
+        let user_id: String =
+            transaction.query_row("SELECT 'usr_' || lower(hex(randomblob(16)))", [], |row| {
+                row.get(0)
+            })?;
+        let organization_id: String =
+            transaction.query_row("SELECT 'org_' || lower(hex(randomblob(16)))", [], |row| {
+                row.get(0)
+            })?;
 
         transaction.execute(
             "INSERT INTO users(id, display_name) VALUES (?1, 'Usuario local')",
@@ -248,7 +303,9 @@ mod tests {
         apply_migrations(&mut connection).expect("second migration pass");
 
         let count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
             .expect("count migrations");
         assert_eq!(count, 10);
     }

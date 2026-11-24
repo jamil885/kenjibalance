@@ -1,4 +1,6 @@
-use ledgeria_operations_domain::{EquityMovementType, LiabilityType, OperationKind, PayableSourceKind};
+use ledgeria_operations_domain::{
+    EquityMovementType, LiabilityType, OperationKind, PayableSourceKind,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

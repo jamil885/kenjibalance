@@ -13,7 +13,10 @@ pub enum OperationsError {
     #[error("el texto obligatorio está vacío: {0}")]
     EmptyText(&'static str),
     #[error("la cuenta {account_id} no tiene el tipo requerido: {expected}")]
-    AccountTypeMismatch { account_id: String, expected: &'static str },
+    AccountTypeMismatch {
+        account_id: String,
+        expected: &'static str,
+    },
     #[error("la cuenta {0} no está disponible para contabilización")]
     AccountUnavailable(String),
     #[error("la cuenta de impuesto es obligatoria cuando existe impuesto")]

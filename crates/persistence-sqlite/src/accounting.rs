@@ -2,15 +2,15 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ledgeria_accounting_application::{
-    AccountingRepository, ChartAccountTemplate, CreateAccountCommand, CreatePeriodCommand, LedgerQuery, ReportRange,
-    RepositoryError, UpdateAccountCommand,
+    AccountingRepository, ChartAccountTemplate, CreateAccountCommand, CreatePeriodCommand,
+    LedgerQuery, ReportRange, RepositoryError, UpdateAccountCommand,
 };
 use ledgeria_accounting_domain::{
     Account, AccountType, AccountingDate, AccountingPeriod, EntryKind, EntryStatus,
-    GeneralLedgerReport, GeneralLedgerRow, JournalEntry, JournalEntryLine, NormalBalance, PeriodStatus,
-    TrialBalanceRow,
+    GeneralLedgerReport, GeneralLedgerRow, JournalEntry, JournalEntryLine, NormalBalance,
+    PeriodStatus, TrialBalanceRow,
 };
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::open_configured;
 
@@ -89,7 +89,8 @@ impl AccountingRepository for SqliteAccountingRepository {
         let rows = statement
             .query_map(params![organization_id], account_raw_from_row)
             .map_err(repo_error)?;
-        rows.map(|row| row.map_err(repo_error).and_then(account_from_raw)).collect()
+        rows.map(|row| row.map_err(repo_error).and_then(account_from_raw))
+            .collect()
     }
 
     fn update_account(&self, command: UpdateAccountCommand) -> Result<Account, RepositoryError> {
@@ -118,7 +119,11 @@ impl AccountingRepository for SqliteAccountingRepository {
         load_account(&connection, &command.organization_id, &command.account_id)
     }
 
-    fn account_has_history(&self, organization_id: &str, account_id: &str) -> Result<bool, RepositoryError> {
+    fn account_has_history(
+        &self,
+        organization_id: &str,
+        account_id: &str,
+    ) -> Result<bool, RepositoryError> {
         let connection = self.connection()?;
         let count: i64 = connection
             .query_row(
@@ -130,11 +135,19 @@ impl AccountingRepository for SqliteAccountingRepository {
         Ok(count > 0)
     }
 
-    fn seed_chart(&self, organization_id: &str, template: &[ChartAccountTemplate]) -> Result<Vec<Account>, RepositoryError> {
+    fn seed_chart(
+        &self,
+        organization_id: &str,
+        template: &[ChartAccountTemplate],
+    ) -> Result<Vec<Account>, RepositoryError> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction().map_err(repo_error)?;
         let existing: i64 = transaction
-            .query_row("SELECT COUNT(*) FROM accounts WHERE organization_id = ?1", params![organization_id], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM accounts WHERE organization_id = ?1",
+                params![organization_id],
+                |row| row.get(0),
+            )
             .map_err(repo_error)?;
         if existing != 0 {
             return Err(RepositoryError::new("el catálogo no está vacío"));
@@ -147,7 +160,11 @@ impl AccountingRepository for SqliteAccountingRepository {
                 .map_err(repo_error)?;
             let id = format!("acc_{random_hex}");
             let parent_id = match item.parent_code {
-                Some(code) => Some(ids_by_code.get(code).cloned().ok_or_else(|| RepositoryError::new(format!("cuenta padre {code} no fue creada antes que su hija")))?),
+                Some(code) => Some(ids_by_code.get(code).cloned().ok_or_else(|| {
+                    RepositoryError::new(format!(
+                        "cuenta padre {code} no fue creada antes que su hija"
+                    ))
+                })?),
                 None => None,
             };
             transaction
@@ -166,7 +183,10 @@ impl AccountingRepository for SqliteAccountingRepository {
         self.list_accounts(organization_id)
     }
 
-    fn create_period(&self, command: CreatePeriodCommand) -> Result<AccountingPeriod, RepositoryError> {
+    fn create_period(
+        &self,
+        command: CreatePeriodCommand,
+    ) -> Result<AccountingPeriod, RepositoryError> {
         let id = self.new_id("period")?;
         let connection = self.connection()?;
         connection
@@ -185,7 +205,10 @@ impl AccountingRepository for SqliteAccountingRepository {
         load_period(&connection, &command.organization_id, &id)
     }
 
-    fn list_periods(&self, organization_id: &str) -> Result<Vec<AccountingPeriod>, RepositoryError> {
+    fn list_periods(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<AccountingPeriod>, RepositoryError> {
         let connection = self.connection()?;
         let mut statement = connection
             .prepare(
@@ -198,7 +221,8 @@ impl AccountingRepository for SqliteAccountingRepository {
         let rows = statement
             .query_map(params![organization_id], period_raw_from_row)
             .map_err(repo_error)?;
-        rows.map(|row| row.map_err(repo_error).and_then(period_from_raw)).collect()
+        rows.map(|row| row.map_err(repo_error).and_then(period_from_raw))
+            .collect()
     }
 
     fn set_period_status(
@@ -240,12 +264,16 @@ impl AccountingRepository for SqliteAccountingRepository {
             )
             .optional()
             .map_err(repo_error)?
-            .ok_or_else(|| RepositoryError::new("no existe un período contable para la fecha indicada"))?;
+            .ok_or_else(|| {
+                RepositoryError::new("no existe un período contable para la fecha indicada")
+            })?;
         period_from_raw(raw)
     }
 
     fn save_draft(&self, entry: &JournalEntry) -> Result<JournalEntry, RepositoryError> {
-        entry.validate_draft().map_err(|error| RepositoryError::new(error.to_string()))?;
+        entry
+            .validate_draft()
+            .map_err(|error| RepositoryError::new(error.to_string()))?;
         let mut connection = self.connection()?;
         let transaction = connection.transaction().map_err(repo_error)?;
         insert_entry_draft(&transaction, entry)?;
@@ -254,7 +282,11 @@ impl AccountingRepository for SqliteAccountingRepository {
         self.load_entry(&entry.organization_id, &entry.id)
     }
 
-    fn load_entry(&self, organization_id: &str, entry_id: &str) -> Result<JournalEntry, RepositoryError> {
+    fn load_entry(
+        &self,
+        organization_id: &str,
+        entry_id: &str,
+    ) -> Result<JournalEntry, RepositoryError> {
         let connection = self.connection()?;
         load_journal_entry(&connection, organization_id, entry_id)
     }
@@ -271,8 +303,11 @@ impl AccountingRepository for SqliteAccountingRepository {
                   ORDER BY a.code COLLATE NOCASE",
             )
             .map_err(repo_error)?;
-        let rows = statement.query_map(params![entry_id], account_raw_from_row).map_err(repo_error)?;
-        rows.map(|row| row.map_err(repo_error).and_then(account_from_raw)).collect()
+        let rows = statement
+            .query_map(params![entry_id], account_raw_from_row)
+            .map_err(repo_error)?;
+        rows.map(|row| row.map_err(repo_error).and_then(account_from_raw))
+            .collect()
     }
 
     fn list_drafts(&self, organization_id: &str) -> Result<Vec<JournalEntry>, RepositoryError> {
@@ -287,10 +322,16 @@ impl AccountingRepository for SqliteAccountingRepository {
             .map_err(repo_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(repo_error)?;
-        ids.iter().map(|id| load_journal_entry(&connection, organization_id, id)).collect()
+        ids.iter()
+            .map(|id| load_journal_entry(&connection, organization_id, id))
+            .collect()
     }
 
-    fn post_draft(&self, organization_id: &str, entry_id: &str) -> Result<JournalEntry, RepositoryError> {
+    fn post_draft(
+        &self,
+        organization_id: &str,
+        entry_id: &str,
+    ) -> Result<JournalEntry, RepositoryError> {
         let mut connection = self.connection()?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -307,7 +348,9 @@ impl AccountingRepository for SqliteAccountingRepository {
             )
             .map_err(repo_error)?;
         if changed != 1 {
-            return Err(RepositoryError::new("el asiento no existe o ya no está en borrador"));
+            return Err(RepositoryError::new(
+                "el asiento no existe o ya no está en borrador",
+            ));
         }
         transaction.commit().map_err(repo_error)?;
         self.load_entry(organization_id, entry_id)
@@ -322,7 +365,9 @@ impl AccountingRepository for SqliteAccountingRepository {
             )
             .map_err(repo_error)?;
         if changed != 1 {
-            return Err(RepositoryError::new("el borrador no existe o ya fue contabilizado"));
+            return Err(RepositoryError::new(
+                "el borrador no existe o ya fue contabilizado",
+            ));
         }
         Ok(())
     }
@@ -332,7 +377,9 @@ impl AccountingRepository for SqliteAccountingRepository {
         original_entry_id: &str,
         reversal: &JournalEntry,
     ) -> Result<JournalEntry, RepositoryError> {
-        reversal.validate_draft().map_err(|error| RepositoryError::new(error.to_string()))?;
+        reversal
+            .validate_draft()
+            .map_err(|error| RepositoryError::new(error.to_string()))?;
         let mut connection = self.connection()?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -347,7 +394,9 @@ impl AccountingRepository for SqliteAccountingRepository {
             .optional()
             .map_err(repo_error)?;
         if original_status.as_deref() != Some("posted") {
-            return Err(RepositoryError::new("el asiento original no está disponible para reversión"));
+            return Err(RepositoryError::new(
+                "el asiento original no está disponible para reversión",
+            ));
         }
 
         insert_entry_draft(&transaction, reversal)?;
@@ -389,11 +438,16 @@ impl AccountingRepository for SqliteAccountingRepository {
             )
             .map_err(repo_error)?;
         let ids = statement
-            .query_map(params![range.organization_id, range.from_date, range.to_date], |row| row.get::<_, String>(0))
+            .query_map(
+                params![range.organization_id, range.from_date, range.to_date],
+                |row| row.get::<_, String>(0),
+            )
             .map_err(repo_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(repo_error)?;
-        ids.iter().map(|id| load_journal_entry(&connection, &range.organization_id, id)).collect()
+        ids.iter()
+            .map(|id| load_journal_entry(&connection, &range.organization_id, id))
+            .collect()
     }
 
     fn trial_balance(&self, range: &ReportRange) -> Result<Vec<TrialBalanceRow>, RepositoryError> {
@@ -414,24 +468,32 @@ impl AccountingRepository for SqliteAccountingRepository {
             )
             .map_err(repo_error)?;
         let rows = statement
-            .query_map(params![range.organization_id, range.from_date, range.to_date], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, i64>(5)?,
-                ))
-            })
+            .query_map(
+                params![range.organization_id, range.from_date, range.to_date],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, i64>(5)?,
+                    ))
+                },
+            )
             .map_err(repo_error)?;
         let mut result = Vec::new();
         for row in rows {
-            let (account_id, account_code, account_name, normal_balance, debit_minor, credit_minor) = row.map_err(repo_error)?;
+            let (account_id, account_code, account_name, normal_balance, debit_minor, credit_minor) =
+                row.map_err(repo_error)?;
             let balance_minor = match normal_balance.as_str() {
                 "debit" => debit_minor - credit_minor,
                 "credit" => credit_minor - debit_minor,
-                _ => return Err(RepositoryError::new("naturaleza contable inválida en base de datos")),
+                _ => {
+                    return Err(RepositoryError::new(
+                        "naturaleza contable inválida en base de datos",
+                    ));
+                }
             };
             result.push(TrialBalanceRow {
                 account_id,
@@ -454,8 +516,14 @@ impl AccountingRepository for SqliteAccountingRepository {
                 |row| row.get(0),
             )
             .map_err(repo_error)?;
-        let sign = if normal_balance == "debit" { 1_i64 } else if normal_balance == "credit" { -1_i64 } else {
-            return Err(RepositoryError::new("naturaleza contable inválida en base de datos"));
+        let sign = if normal_balance == "debit" {
+            1_i64
+        } else if normal_balance == "credit" {
+            -1_i64
+        } else {
+            return Err(RepositoryError::new(
+                "naturaleza contable inválida en base de datos",
+            ));
         };
 
         let opening_raw: i64 = connection
@@ -486,7 +554,12 @@ impl AccountingRepository for SqliteAccountingRepository {
             .map_err(repo_error)?;
         let rows = statement
             .query_map(
-                params![query.organization_id, query.account_id, query.from_date, query.to_date],
+                params![
+                    query.organization_id,
+                    query.account_id,
+                    query.from_date,
+                    query.to_date
+                ],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
@@ -502,7 +575,15 @@ impl AccountingRepository for SqliteAccountingRepository {
             .map_err(repo_error)?;
         let mut result = Vec::new();
         for row in rows {
-            let (entry_id, entry_number, date, description, line_description, debit_minor, credit_minor) = row.map_err(repo_error)?;
+            let (
+                entry_id,
+                entry_number,
+                date,
+                description,
+                line_description,
+                debit_minor,
+                credit_minor,
+            ) = row.map_err(repo_error)?;
             running += (debit_minor - credit_minor) * sign;
             result.push(GeneralLedgerRow {
                 entry_id,
@@ -523,7 +604,10 @@ impl AccountingRepository for SqliteAccountingRepository {
     }
 }
 
-pub(crate) fn insert_entry_draft(connection: &Connection, entry: &JournalEntry) -> Result<(), RepositoryError> {
+pub(crate) fn insert_entry_draft(
+    connection: &Connection,
+    entry: &JournalEntry,
+) -> Result<(), RepositoryError> {
     connection
         .execute(
             "INSERT INTO journal_entries(\n\
@@ -546,7 +630,10 @@ pub(crate) fn insert_entry_draft(connection: &Connection, entry: &JournalEntry) 
     Ok(())
 }
 
-pub(crate) fn insert_lines(connection: &Connection, entry: &JournalEntry) -> Result<(), RepositoryError> {
+pub(crate) fn insert_lines(
+    connection: &Connection,
+    entry: &JournalEntry,
+) -> Result<(), RepositoryError> {
     for (index, line) in entry.lines.iter().enumerate() {
         connection
             .execute(
@@ -571,7 +658,10 @@ pub(crate) fn insert_lines(connection: &Connection, entry: &JournalEntry) -> Res
     Ok(())
 }
 
-pub(crate) fn take_next_entry_number(connection: &Connection, organization_id: &str) -> Result<i64, RepositoryError> {
+pub(crate) fn take_next_entry_number(
+    connection: &Connection,
+    organization_id: &str,
+) -> Result<i64, RepositoryError> {
     connection
         .execute(
             "INSERT INTO journal_sequences(organization_id, next_number) VALUES (?1, 1)\n\
@@ -595,12 +685,29 @@ pub(crate) fn take_next_entry_number(connection: &Connection, organization_id: &
     Ok(number)
 }
 
-type AccountRaw = (String, String, String, String, Option<String>, String, String, i64, i64);
+type AccountRaw = (
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    String,
+    String,
+    i64,
+    i64,
+);
 
 fn account_raw_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AccountRaw> {
     Ok((
-        row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?,
-        row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?,
+        row.get(0)?,
+        row.get(1)?,
+        row.get(2)?,
+        row.get(3)?,
+        row.get(4)?,
+        row.get(5)?,
+        row.get(6)?,
+        row.get(7)?,
+        row.get(8)?,
     ))
 }
 
@@ -618,7 +725,11 @@ fn account_from_raw(raw: AccountRaw) -> Result<Account, RepositoryError> {
     })
 }
 
-fn load_account(connection: &Connection, organization_id: &str, account_id: &str) -> Result<Account, RepositoryError> {
+fn load_account(
+    connection: &Connection,
+    organization_id: &str,
+    account_id: &str,
+) -> Result<Account, RepositoryError> {
     let raw = connection
         .query_row(
             "SELECT id, organization_id, code, name, parent_account_id, account_type,\n\
@@ -634,7 +745,14 @@ fn load_account(connection: &Connection, organization_id: &str, account_id: &str
 type PeriodRaw = (String, String, String, String, String, String);
 
 fn period_raw_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PeriodRaw> {
-    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?))
+    Ok((
+        row.get(0)?,
+        row.get(1)?,
+        row.get(2)?,
+        row.get(3)?,
+        row.get(4)?,
+        row.get(5)?,
+    ))
 }
 
 fn period_from_raw(raw: PeriodRaw) -> Result<AccountingPeriod, RepositoryError> {
@@ -642,13 +760,19 @@ fn period_from_raw(raw: PeriodRaw) -> Result<AccountingPeriod, RepositoryError> 
         id: raw.0,
         organization_id: raw.1,
         name: raw.2,
-        starts_on: AccountingDate::parse(raw.3).map_err(|error| RepositoryError::new(error.to_string()))?,
-        ends_on: AccountingDate::parse(raw.4).map_err(|error| RepositoryError::new(error.to_string()))?,
+        starts_on: AccountingDate::parse(raw.3)
+            .map_err(|error| RepositoryError::new(error.to_string()))?,
+        ends_on: AccountingDate::parse(raw.4)
+            .map_err(|error| RepositoryError::new(error.to_string()))?,
         status: parse_period_status(&raw.5)?,
     })
 }
 
-fn load_period(connection: &Connection, organization_id: &str, period_id: &str) -> Result<AccountingPeriod, RepositoryError> {
+fn load_period(
+    connection: &Connection,
+    organization_id: &str,
+    period_id: &str,
+) -> Result<AccountingPeriod, RepositoryError> {
     let raw = connection
         .query_row(
             "SELECT id, organization_id, name, starts_on, ends_on, status\n\
@@ -675,7 +799,11 @@ struct EntryRaw {
     created_by: String,
 }
 
-fn load_journal_entry(connection: &Connection, organization_id: &str, entry_id: &str) -> Result<JournalEntry, RepositoryError> {
+fn load_journal_entry(
+    connection: &Connection,
+    organization_id: &str,
+    entry_id: &str,
+) -> Result<JournalEntry, RepositoryError> {
     let raw = connection
         .query_row(
             "SELECT id, organization_id, accounting_period_id, entry_number, entry_date, description,\n\
@@ -726,7 +854,8 @@ fn load_journal_entry(connection: &Connection, organization_id: &str, entry_id: 
         organization_id: raw.organization_id,
         period_id: raw.period_id,
         entry_number: raw.entry_number,
-        date: AccountingDate::parse(raw.date).map_err(|error| RepositoryError::new(error.to_string()))?,
+        date: AccountingDate::parse(raw.date)
+            .map_err(|error| RepositoryError::new(error.to_string()))?,
         description: raw.description,
         kind: parse_entry_kind(&raw.kind)?,
         status: parse_entry_status(&raw.status)?,
@@ -745,7 +874,9 @@ fn parse_account_type(value: &str) -> Result<AccountType, RepositoryError> {
         "income" => Ok(AccountType::Income),
         "cost" => Ok(AccountType::Cost),
         "expense" => Ok(AccountType::Expense),
-        _ => Err(RepositoryError::new(format!("tipo de cuenta inválido: {value}"))),
+        _ => Err(RepositoryError::new(format!(
+            "tipo de cuenta inválido: {value}"
+        ))),
     }
 }
 
@@ -753,7 +884,9 @@ fn parse_normal_balance(value: &str) -> Result<NormalBalance, RepositoryError> {
     match value {
         "debit" => Ok(NormalBalance::Debit),
         "credit" => Ok(NormalBalance::Credit),
-        _ => Err(RepositoryError::new(format!("naturaleza de cuenta inválida: {value}"))),
+        _ => Err(RepositoryError::new(format!(
+            "naturaleza de cuenta inválida: {value}"
+        ))),
     }
 }
 
@@ -762,7 +895,9 @@ fn parse_period_status(value: &str) -> Result<PeriodStatus, RepositoryError> {
         "open" => Ok(PeriodStatus::Open),
         "adjustment_only" => Ok(PeriodStatus::AdjustmentOnly),
         "closed" => Ok(PeriodStatus::Closed),
-        _ => Err(RepositoryError::new(format!("estado de período inválido: {value}"))),
+        _ => Err(RepositoryError::new(format!(
+            "estado de período inválido: {value}"
+        ))),
     }
 }
 
@@ -773,7 +908,9 @@ fn parse_entry_kind(value: &str) -> Result<EntryKind, RepositoryError> {
         "reversal" => Ok(EntryKind::Reversal),
         "opening" => Ok(EntryKind::Opening),
         "closing" => Ok(EntryKind::Closing),
-        _ => Err(RepositoryError::new(format!("tipo de asiento inválido: {value}"))),
+        _ => Err(RepositoryError::new(format!(
+            "tipo de asiento inválido: {value}"
+        ))),
     }
 }
 
@@ -782,7 +919,9 @@ fn parse_entry_status(value: &str) -> Result<EntryStatus, RepositoryError> {
         "draft" => Ok(EntryStatus::Draft),
         "posted" => Ok(EntryStatus::Posted),
         "reversed" => Ok(EntryStatus::Reversed),
-        _ => Err(RepositoryError::new(format!("estado de asiento inválido: {value}"))),
+        _ => Err(RepositoryError::new(format!(
+            "estado de asiento inválido: {value}"
+        ))),
     }
 }
 

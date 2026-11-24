@@ -66,7 +66,9 @@ impl JournalEntryLine {
         if self.debit_minor == 0 && self.credit_minor == 0 {
             return Err(AccountingError::EmptyJournalLine(index));
         }
-        if self.currency_code.len() != 3 || !self.currency_code.bytes().all(|b| b.is_ascii_uppercase()) {
+        if self.currency_code.len() != 3
+            || !self.currency_code.bytes().all(|b| b.is_ascii_uppercase())
+        {
             return Err(AccountingError::InvalidCurrency);
         }
         Ok(())
@@ -99,9 +101,13 @@ impl JournalEntry {
             return Err(AccountingError::EmptyIdentifier("journal_entry.id"));
         }
         if self.organization_id.trim().is_empty() {
-            return Err(AccountingError::EmptyIdentifier("journal_entry.organization_id"));
+            return Err(AccountingError::EmptyIdentifier(
+                "journal_entry.organization_id",
+            ));
         }
-        if self.base_currency.len() != 3 || !self.base_currency.bytes().all(|b| b.is_ascii_uppercase()) {
+        if self.base_currency.len() != 3
+            || !self.base_currency.bytes().all(|b| b.is_ascii_uppercase())
+        {
             return Err(AccountingError::InvalidCurrency);
         }
         if self.lines.len() < 2 {
@@ -110,18 +116,26 @@ impl JournalEntry {
         for (index, line) in self.lines.iter().enumerate() {
             line.validate_shape(index + 1)?;
             if line.currency_code != self.base_currency {
-                return Err(AccountingError::CurrencyMismatch(self.base_currency.clone()));
+                return Err(AccountingError::CurrencyMismatch(
+                    self.base_currency.clone(),
+                ));
             }
         }
         Ok(())
     }
 
     pub fn totals(&self) -> Result<(i64, i64), AccountingError> {
-        self.lines.iter().try_fold((0_i64, 0_i64), |(debit, credit), line| {
-            let debit = debit.checked_add(line.debit_minor).ok_or(AccountingError::AmountOverflow)?;
-            let credit = credit.checked_add(line.credit_minor).ok_or(AccountingError::AmountOverflow)?;
-            Ok((debit, credit))
-        })
+        self.lines
+            .iter()
+            .try_fold((0_i64, 0_i64), |(debit, credit), line| {
+                let debit = debit
+                    .checked_add(line.debit_minor)
+                    .ok_or(AccountingError::AmountOverflow)?;
+                let credit = credit
+                    .checked_add(line.credit_minor)
+                    .ok_or(AccountingError::AmountOverflow)?;
+                Ok((debit, credit))
+            })
     }
 
     pub fn validate_for_posting(
@@ -131,7 +145,10 @@ impl JournalEntry {
     ) -> Result<(), AccountingError> {
         self.validate_draft()?;
         period.validate()?;
-        if period.organization_id != self.organization_id || period.id != self.period_id || !period.contains(&self.date) {
+        if period.organization_id != self.organization_id
+            || period.id != self.period_id
+            || !period.contains(&self.date)
+        {
             return Err(AccountingError::EntryOutsidePeriod);
         }
         if !period.allows(self.kind) {
@@ -140,16 +157,24 @@ impl JournalEntry {
 
         let (debit_minor, credit_minor) = self.totals()?;
         if debit_minor <= 0 || debit_minor != credit_minor {
-            return Err(AccountingError::UnbalancedEntry { debit_minor, credit_minor });
+            return Err(AccountingError::UnbalancedEntry {
+                debit_minor,
+                credit_minor,
+            });
         }
 
-        let account_map: HashMap<&str, &Account> = accounts.iter().map(|account| (account.id.as_str(), account)).collect();
+        let account_map: HashMap<&str, &Account> = accounts
+            .iter()
+            .map(|account| (account.id.as_str(), account))
+            .collect();
         for line in &self.lines {
             let account = account_map
                 .get(line.account_id.as_str())
                 .ok_or_else(|| AccountingError::AccountMissing(line.account_id.clone()))?;
             if account.organization_id != self.organization_id {
-                return Err(AccountingError::AccountOrganizationMismatch(account.id.clone()));
+                return Err(AccountingError::AccountOrganizationMismatch(
+                    account.id.clone(),
+                ));
             }
             if !account.is_active {
                 return Err(AccountingError::AccountInactive(account.id.clone()));
@@ -207,7 +232,6 @@ impl JournalEntry {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,8 +276,22 @@ mod tests {
             reversal_of_entry_id: None,
             created_by: "user".to_owned(),
             lines: vec![
-                JournalEntryLine { id: "l1".to_owned(), account_id: "cash".to_owned(), description: None, debit_minor: debit, credit_minor: 0, currency_code: "USD".to_owned() },
-                JournalEntryLine { id: "l2".to_owned(), account_id: "income".to_owned(), description: None, debit_minor: 0, credit_minor: credit, currency_code: "USD".to_owned() },
+                JournalEntryLine {
+                    id: "l1".to_owned(),
+                    account_id: "cash".to_owned(),
+                    description: None,
+                    debit_minor: debit,
+                    credit_minor: 0,
+                    currency_code: "USD".to_owned(),
+                },
+                JournalEntryLine {
+                    id: "l2".to_owned(),
+                    account_id: "income".to_owned(),
+                    description: None,
+                    debit_minor: 0,
+                    credit_minor: credit,
+                    currency_code: "USD".to_owned(),
+                },
             ],
         }
     }
@@ -262,34 +300,54 @@ mod tests {
     fn balanced_entry_is_valid_for_posting() {
         let entry = draft(EntryKind::Ordinary, 50_000, 50_000);
         let accounts = vec![account("cash", true, true), account("income", true, true)];
-        assert!(entry.validate_for_posting(&period(PeriodStatus::Open), &accounts).is_ok());
+        assert!(
+            entry
+                .validate_for_posting(&period(PeriodStatus::Open), &accounts)
+                .is_ok()
+        );
     }
 
     #[test]
     fn unbalanced_entry_is_rejected() {
         let entry = draft(EntryKind::Ordinary, 50_000, 49_999);
         let accounts = vec![account("cash", true, true), account("income", true, true)];
-        assert!(matches!(entry.validate_for_posting(&period(PeriodStatus::Open), &accounts), Err(AccountingError::UnbalancedEntry { .. })));
+        assert!(matches!(
+            entry.validate_for_posting(&period(PeriodStatus::Open), &accounts),
+            Err(AccountingError::UnbalancedEntry { .. })
+        ));
     }
 
     #[test]
     fn adjustment_only_period_rejects_ordinary_posting() {
         let entry = draft(EntryKind::Ordinary, 100, 100);
         let accounts = vec![account("cash", true, true), account("income", true, true)];
-        assert_eq!(entry.validate_for_posting(&period(PeriodStatus::AdjustmentOnly), &accounts), Err(AccountingError::PeriodDoesNotAllowPosting));
+        assert_eq!(
+            entry.validate_for_posting(&period(PeriodStatus::AdjustmentOnly), &accounts),
+            Err(AccountingError::PeriodDoesNotAllowPosting)
+        );
     }
 
     #[test]
     fn inactive_account_is_rejected() {
         let entry = draft(EntryKind::Ordinary, 100, 100);
         let accounts = vec![account("cash", false, true), account("income", true, true)];
-        assert!(matches!(entry.validate_for_posting(&period(PeriodStatus::Open), &accounts), Err(AccountingError::AccountInactive(_))));
+        assert!(matches!(
+            entry.validate_for_posting(&period(PeriodStatus::Open), &accounts),
+            Err(AccountingError::AccountInactive(_))
+        ));
     }
 
     #[test]
     fn total_overflow_is_rejected() {
         let mut entry = draft(EntryKind::Ordinary, i64::MAX, i64::MAX);
-        entry.lines.push(JournalEntryLine { id: "l3".to_owned(), account_id: "cash".to_owned(), description: None, debit_minor: 1, credit_minor: 0, currency_code: "USD".to_owned() });
+        entry.lines.push(JournalEntryLine {
+            id: "l3".to_owned(),
+            account_id: "cash".to_owned(),
+            description: None,
+            debit_minor: 1,
+            credit_minor: 0,
+            currency_code: "USD".to_owned(),
+        });
         assert_eq!(entry.totals(), Err(AccountingError::AmountOverflow));
     }
 }

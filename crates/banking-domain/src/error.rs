@@ -22,7 +22,9 @@ pub enum BankingError {
     LedgerAccountTypeMismatch(String),
     #[error("el movimiento ya está conciliado")]
     TransactionAlreadyReconciled,
-    #[error("la línea contable no representa el mismo importe/dirección que el movimiento bancario")]
+    #[error(
+        "la línea contable no representa el mismo importe/dirección que el movimiento bancario"
+    )]
     MatchAmountMismatch,
     #[error("el lote de importación no se encuentra en estado de vista previa")]
     ImportBatchNotPreviewable,
