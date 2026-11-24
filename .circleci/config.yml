@@ -88,6 +88,7 @@ jobs:
             appimage="$(find target apps -type f -path '*/bundle/appimage/*.AppImage' -print -quit)"
             test -n "$deb"
             test -n "$appimage"
+            deb="$(realpath "$deb")"
             sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y "$deb"
             deb_output="$(/usr/bin/kenjibalance --smoke-test)"
             printf '%s\n' "$deb_output"
