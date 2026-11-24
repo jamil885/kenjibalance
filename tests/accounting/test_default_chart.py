@@ -9,8 +9,12 @@ SERVICE = ROOT / "crates" / "accounting-application" / "src" / "service.rs"
 class DefaultChartTests(unittest.TestCase):
     def test_default_chart_matches_required_top_level_structure(self):
         text = SERVICE.read_text(encoding="utf-8")
-        rows = re.findall(r'chart\("([^"]+)", "([^"]+)", (None|Some\("[^"]+"\))', text)
-        codes = [code for code, _, _ in rows]
+        rows = re.findall(
+            r'chart\(\s*"([^"]+)",\s*"([^"]+)",\s*(None|Some\("([^"]+)"\))',
+            text,
+            re.S,
+        )
+        codes = [code for code, _, _, _ in rows]
         self.assertEqual(len(codes), len(set(codes)), "duplicate default account codes")
         expected = {
             "1": "ACTIVOS",
@@ -24,13 +28,17 @@ class DefaultChartTests(unittest.TestCase):
             "4.1": "Servicios profesionales",
             "6.7": "Depreciación",
         }
-        mapped = {code: name for code, name, _ in rows}
+        mapped = {code: name for code, name, _, _ in rows}
         for code, name in expected.items():
             self.assertEqual(mapped.get(code), name)
 
     def test_default_chart_parents_are_declared_before_children(self):
         text = SERVICE.read_text(encoding="utf-8")
-        rows = re.findall(r'chart\("([^"]+)", "([^"]+)", (None|Some\("([^"]+)"\))', text)
+        rows = re.findall(
+            r'chart\(\s*"([^"]+)",\s*"([^"]+)",\s*(None|Some\("([^"]+)"\))',
+            text,
+            re.S,
+        )
         seen = set()
         for code, _name, parent_expr, parent_code in rows:
             if parent_expr != "None":
