@@ -11,7 +11,7 @@ on:
       release_tag:
         description: "Tag de versión a publicar"
         required: false
-        default: "v0.2.0"
+        default: "v0.2.1"
         type: string
   push:
     tags:
@@ -132,7 +132,12 @@ jobs:
         env:
           KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
           KENJIBALANCE_LICENSE_PUBLIC_KEY_B64: ${{ vars.KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 }}
-        run: npm run tauri -- build --bundles deb,appimage
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          npm run tauri -- build --bundles deb,appimage
       - name: Install Debian package
         shell: bash
         run: |
@@ -162,7 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-artifacts/linux
-          find target apps -type f \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' \) -exec cp {} release-artifacts/linux/ \;
+          find target apps -type f \( -path '*/bundle/deb/*.deb' -o -path '*/bundle/appimage/*.AppImage' -o -path '*/bundle/appimage/*.AppImage.sig' \) -exec cp {} release-artifacts/linux/ \;
           (cd release-artifacts/linux && sha256sum * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -201,7 +206,12 @@ jobs:
         env:
           KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
           KENJIBALANCE_LICENSE_PUBLIC_KEY_B64: ${{ vars.KENJIBALANCE_LICENSE_PUBLIC_KEY_B64 }}
-        run: npm run tauri -- build --bundles nsis,msi
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw 'TAURI_SIGNING_PRIVATE_KEY secret is required' }
+          npm run tauri -- build --bundles nsis,msi
       - name: E2E on compiled Windows binary
         shell: pwsh
         run: |
@@ -229,6 +239,9 @@ jobs:
           $bundles = Get-ChildItem -Path target,apps -Recurse -File | Where-Object { $_.Extension -eq '.msi' -or $_.Name -like '*setup.exe' }
           if (-not $bundles) { throw 'No Windows installers were generated' }
           foreach ($bundle in $bundles) { Copy-Item $bundle.FullName release-artifacts/windows/ }
+          $signatures = Get-ChildItem -Path target,apps -Filter '*setup.exe.sig' -Recurse -File
+          if (-not $signatures) { throw 'NSIS updater signature not found' }
+          foreach ($signature in $signatures) { Copy-Item $signature.FullName release-artifacts/windows/ }
           Get-ChildItem release-artifacts/windows -File | ForEach-Object {
             $hash = Get-FileHash $_.FullName -Algorithm SHA256
             "$($hash.Hash.ToLower())  $($_.Name)"
@@ -248,6 +261,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
       - name: Download Linux artifacts
         uses: actions/download-artifact@v4
         with:
@@ -258,15 +273,75 @@ jobs:
         with:
           name: kenjibalance-windows-x86_64
           path: release/windows
-      - name: Prepare release assets
+      - name: Prepare release assets and updater manifest
+        env:
+          MANUAL_RELEASE_TAG: ${{ inputs.release_tag }}
         shell: bash
         run: |
           set -euo pipefail
+
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$MANUAL_RELEASE_TAG"
+          fi
+
+          app_version="$(python3 -c 'import json; print(json.load(open("apps/desktop/src-tauri/tauri.conf.json"))["version"])')"
+          [[ "${tag#v}" == "$app_version" ]] || {
+            echo "El tag $tag no coincide con la versión de la aplicación $app_version"
+            exit 1
+          }
+
           mkdir -p publish
-          find release/linux -maxdepth 1 -type f \( -name '*.deb' -o -name '*.AppImage' \) -exec cp {} publish/ \;
-          find release/windows -maxdepth 1 -type f \( -name '*.msi' -o -name '*setup.exe' \) -exec cp {} publish/ \;
+          find release/linux -maxdepth 1 -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.AppImage.sig' \) -exec cp {} publish/ \;
+          find release/windows -maxdepth 1 -type f \( -name '*.msi' -o -name '*setup.exe' -o -name '*setup.exe.sig' \) -exec cp {} publish/ \;
+
           cp release/linux/SHA256SUMS.txt publish/KenjiBalance_linux_SHA256SUMS.txt
           cp release/windows/SHA256SUMS.txt publish/KenjiBalance_windows_SHA256SUMS.txt
+
+          RELEASE_TAG="$tag" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" python3 <<'PYTHON'
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          folder = Path("publish")
+          tag = os.environ["RELEASE_TAG"]
+          repository = os.environ["GITHUB_REPOSITORY"]
+          base = f"https://github.com/{repository}/releases/download/{tag}/"
+
+          def find_one(pattern):
+              matches = list(folder.glob(pattern))
+              if len(matches) != 1:
+                  raise SystemExit(
+                      f"Se esperaba exactamente un archivo {pattern}; encontrados: {len(matches)}"
+                  )
+              return matches[0]
+
+          def platform(bundle_pattern, signature_pattern):
+              bundle = find_one(bundle_pattern)
+              signature = find_one(signature_pattern)
+              return {
+                  "url": base + bundle.name,
+                  "signature": signature.read_text().strip(),
+              }
+
+          manifest = {
+              "version": tag,
+              "notes": f"Actualización de KenjiBalance {tag}",
+              "pub_date": datetime.now(timezone.utc).isoformat(),
+              "platforms": {
+                  "linux-x86_64": platform("*.AppImage", "*.AppImage.sig"),
+                  "windows-x86_64": platform("*setup.exe", "*setup.exe.sig"),
+              },
+          }
+
+          (folder / "latest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n"
+          )
+          PYTHON
+
+          python3 -m json.tool publish/latest.json
           ls -la publish
       - name: Publish release
         env:

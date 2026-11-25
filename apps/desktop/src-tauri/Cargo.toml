@@ -46,6 +46,8 @@ ledgeria-fiscal-domain = { path = "../../../crates/fiscal-domain" }
 ledgeria-fiscal-application = { path = "../../../crates/fiscal-application" }
 ledgeria-reliability-domain = { path = "../../../crates/reliability-domain" }
 ledgeria-reliability-application = { path = "../../../crates/reliability-application" }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 winreg = "0.55"

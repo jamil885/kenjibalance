@@ -1,0 +1,22 @@
+# Node
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Rust
+target/
+**/target/
+
+# Tauri generated files
+apps/desktop/src-tauri/gen/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local environment
+.env
+.env.*
+!.env.example
