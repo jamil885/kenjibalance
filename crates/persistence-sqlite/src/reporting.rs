@@ -5,7 +5,7 @@ use ledgeria_reporting_domain::{
     CashFlowRole, CashFlowStatement, EquityStatement, IncomeStatement,
     StatementOfFinancialPosition, StatementRow,
 };
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 use crate::open_configured;
 
@@ -252,7 +252,11 @@ impl ReportingRepository for SqliteReportingRepository {
             .map_err(err)?;
 
         let mut rows = statement
-            .query(params![range.organization_id, range.from_date, range.to_date])
+            .query(params![
+                range.organization_id,
+                range.from_date,
+                range.to_date
+            ])
             .map_err(err)?;
         let (mut operating, mut investing, mut financing, mut unclassified) =
             (0_i64, 0_i64, 0_i64, 0_i64);
@@ -285,23 +289,12 @@ impl ReportingRepository for SqliteReportingRepository {
         range: &ReportRange,
     ) -> Result<EquityStatement, ReportingRepositoryError> {
         let connection = self.connection()?;
-        let opening_rows = statement_rows(
-            &connection,
-            range,
-            &["equity"],
-            BalanceWindow::BeforePeriod,
-        )?;
-        let closing_rows = statement_rows(
-            &connection,
-            range,
-            &["equity"],
-            BalanceWindow::AsOf,
-        )?;
+        let opening_rows =
+            statement_rows(&connection, range, &["equity"], BalanceWindow::BeforePeriod)?;
+        let closing_rows = statement_rows(&connection, range, &["equity"], BalanceWindow::AsOf)?;
 
-        let opening_permanent_minor: i64 = opening_rows
-            .iter()
-            .map(|(_, row)| row.amount_minor)
-            .sum();
+        let opening_permanent_minor: i64 =
+            opening_rows.iter().map(|(_, row)| row.amount_minor).sum();
         let accounts = closing_rows
             .into_iter()
             .map(|(_, row)| row)
@@ -363,7 +356,9 @@ impl ReportingRepository for SqliteReportingRepository {
             contributions_minor,
             withdrawals_minor,
             result_minor,
-            closing_equity_minor: permanent_closing_minor + prior_unclosed_result_minor + result_minor,
+            closing_equity_minor: permanent_closing_minor
+                + prior_unclosed_result_minor
+                + result_minor,
         })
     }
 

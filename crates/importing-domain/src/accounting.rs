@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use ledgeria_accounting_domain::{AccountType, NormalBalance};
 
-use crate::{parse_money_minor_signed, DecimalSeparator, ImportRowStatus, ParsedTable};
+use crate::{DecimalSeparator, ImportRowStatus, ParsedTable, parse_money_minor_signed};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -26,7 +26,11 @@ impl AccountingImportSourceType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ImportDateOrder { Dmy, Mdy, Ymd }
+pub enum ImportDateOrder {
+    Dmy,
+    Mdy,
+    Ymd,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -77,28 +81,75 @@ pub struct NormalizedAccountingImportRow {
     pub validation_message: Option<String>,
 }
 
-pub fn suggest_accounting_mapping(headers: &[String], source: AccountingImportSourceType) -> AccountingImportMapping {
+pub fn suggest_accounting_mapping(
+    headers: &[String],
+    source: AccountingImportSourceType,
+) -> AccountingImportMapping {
     let mut mapping = AccountingImportMapping::default();
     for header in headers {
         let key = normalize_key(header);
         let target = match source {
             AccountingImportSourceType::ChartOfAccounts => {
-                if mapping.account_code.is_none() && has(&key, &["codigo", "code", "accountnumber", "numero"]) { Some(0) }
-                else if mapping.account_name.is_none() && has(&key, &["cuenta", "nombre", "name", "accountname", "descripcion"]) { Some(1) }
-                else if mapping.account_type.is_none() && has(&key, &["tipo", "accounttype", "clasificacion"]) { Some(2) }
-                else if mapping.normal_balance.is_none() && has(&key, &["naturaleza", "normalbalance", "saldo normal"]) { Some(3) }
-                else { None }
+                if mapping.account_code.is_none()
+                    && has(&key, &["codigo", "code", "accountnumber", "numero"])
+                {
+                    Some(0)
+                } else if mapping.account_name.is_none()
+                    && has(
+                        &key,
+                        &["cuenta", "nombre", "name", "accountname", "descripcion"],
+                    )
+                {
+                    Some(1)
+                } else if mapping.account_type.is_none()
+                    && has(&key, &["tipo", "accounttype", "clasificacion"])
+                {
+                    Some(2)
+                } else if mapping.normal_balance.is_none()
+                    && has(&key, &["naturaleza", "normalbalance", "saldo normal"])
+                {
+                    Some(3)
+                } else {
+                    None
+                }
             }
             _ => {
-                if mapping.entry_key.is_none() && has(&key, &["asiento", "entryid", "entrynumber", "numeroasiento", "comprobante"]) { Some(4) }
-                else if mapping.date.is_none() && has(&key, &["fecha", "date", "entrydate"]) { Some(5) }
-                else if mapping.description.is_none() && has(&key, &["descripcion", "description", "concepto", "detalle"]) { Some(6) }
-                else if mapping.account_code.is_none() && has(&key, &["codigocuenta", "accountcode", "cuenta", "codigo"]) { Some(0) }
-                else if mapping.account_name.is_none() && has(&key, &["nombrecuenta", "accountname", "nombre"]) { Some(1) }
-                else if mapping.debit.is_none() && has(&key, &["debito", "debit", "debe"]) { Some(7) }
-                else if mapping.credit.is_none() && has(&key, &["credito", "credit", "haber"]) { Some(8) }
-                else if mapping.balance.is_none() && has(&key, &["saldo", "balance"]) { Some(9) }
-                else { None }
+                if mapping.entry_key.is_none()
+                    && has(
+                        &key,
+                        &[
+                            "asiento",
+                            "entryid",
+                            "entrynumber",
+                            "numeroasiento",
+                            "comprobante",
+                        ],
+                    )
+                {
+                    Some(4)
+                } else if mapping.date.is_none() && has(&key, &["fecha", "date", "entrydate"]) {
+                    Some(5)
+                } else if mapping.description.is_none()
+                    && has(&key, &["descripcion", "description", "concepto", "detalle"])
+                {
+                    Some(6)
+                } else if mapping.account_code.is_none()
+                    && has(&key, &["codigocuenta", "accountcode", "cuenta", "codigo"])
+                {
+                    Some(0)
+                } else if mapping.account_name.is_none()
+                    && has(&key, &["nombrecuenta", "accountname", "nombre"])
+                {
+                    Some(1)
+                } else if mapping.debit.is_none() && has(&key, &["debito", "debit", "debe"]) {
+                    Some(7)
+                } else if mapping.credit.is_none() && has(&key, &["credito", "credit", "haber"]) {
+                    Some(8)
+                } else if mapping.balance.is_none() && has(&key, &["saldo", "balance"]) {
+                    Some(9)
+                } else {
+                    None
+                }
             }
         };
         match target {
@@ -123,7 +174,12 @@ pub fn normalize_accounting_table(
     mapping: &AccountingImportMapping,
     source: AccountingImportSourceType,
 ) -> Vec<NormalizedAccountingImportRow> {
-    let indexes: HashMap<&str, usize> = table.headers.iter().enumerate().map(|(i, h)| (h.as_str(), i)).collect();
+    let indexes: HashMap<&str, usize> = table
+        .headers
+        .iter()
+        .enumerate()
+        .map(|(i, h)| (h.as_str(), i))
+        .collect();
     table.rows.iter().enumerate().map(|(i, row)| {
         let get = |column: &Option<String>| -> Option<String> {
             column.as_ref().and_then(|h| indexes.get(h.as_str())).and_then(|idx| row.get(*idx))
@@ -251,12 +307,17 @@ fn normalize_key(value: &str) -> String {
 }
 
 fn has(value: &str, candidates: &[&str]) -> bool {
-    candidates.iter().any(|candidate| value.contains(&normalize_key(candidate)))
+    candidates
+        .iter()
+        .any(|candidate| value.contains(&normalize_key(candidate)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_accounting_table, suggest_accounting_mapping, AccountingImportMapping, AccountingImportSourceType};
+    use super::{
+        AccountingImportMapping, AccountingImportSourceType, normalize_accounting_table,
+        suggest_accounting_mapping,
+    };
     use crate::{ImportFormat, ParsedTable};
 
     #[test]
@@ -277,8 +338,10 @@ mod tests {
             ..first.clone()
         };
 
-        let first_row = normalize_accounting_table(&first, &mapping, AccountingImportSourceType::TrialBalance);
-        let second_row = normalize_accounting_table(&second, &mapping, AccountingImportSourceType::TrialBalance);
+        let first_row =
+            normalize_accounting_table(&first, &mapping, AccountingImportSourceType::TrialBalance);
+        let second_row =
+            normalize_accounting_table(&second, &mapping, AccountingImportSourceType::TrialBalance);
 
         assert_ne!(first_row[0].fingerprint, second_row[0].fingerprint);
     }
@@ -294,7 +357,8 @@ mod tests {
             "Crédito".to_owned(),
         ];
 
-        let mapping = suggest_accounting_mapping(&headers, AccountingImportSourceType::GeneralJournal);
+        let mapping =
+            suggest_accounting_mapping(&headers, AccountingImportSourceType::GeneralJournal);
 
         assert_eq!(mapping.entry_key.as_deref(), Some("N.º de asiento"));
         assert_eq!(mapping.date.as_deref(), Some("Fecha"));
@@ -313,7 +377,8 @@ mod tests {
             "Naturaleza".to_owned(),
         ];
 
-        let mapping = suggest_accounting_mapping(&headers, AccountingImportSourceType::ChartOfAccounts);
+        let mapping =
+            suggest_accounting_mapping(&headers, AccountingImportSourceType::ChartOfAccounts);
 
         assert_eq!(mapping.account_code.as_deref(), Some("Código"));
         assert_eq!(mapping.account_name.as_deref(), Some("Nombre de cuenta"));
@@ -322,10 +387,9 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod date_order_tests {
-    use super::{normalize_date, ImportDateOrder};
+    use super::{ImportDateOrder, normalize_date};
 
     #[test]
     fn mdy_dates_with_hyphens_respect_selected_order() {

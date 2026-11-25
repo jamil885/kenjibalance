@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use ledgeria_accounting_domain::AccountingDate;
 use ledgeria_banking_domain::BankDirection;
 
-use crate::{
-    BankColumnMapping, DecimalSeparator, ImportRowStatus, NormalizedBankRow, ParsedTable,
-};
+use crate::{BankColumnMapping, DecimalSeparator, ImportRowStatus, NormalizedBankRow, ParsedTable};
 
 pub fn suggest_bank_mapping(headers: &[String]) -> BankColumnMapping {
     let mut mapping = BankColumnMapping::default();
@@ -41,18 +39,13 @@ pub fn suggest_bank_mapping(headers: &[String]) -> BankColumnMapping {
         }
 
         if mapping.credit.is_none()
-            && matches_any(
-                &key,
-                &["credito", "credit", "deposito", "deposit", "abono"],
-            )
+            && matches_any(&key, &["credito", "credit", "deposito", "deposit", "abono"])
         {
             mapping.credit = Some(header.clone());
             continue;
         }
 
-        if mapping.amount.is_none()
-            && matches_any(&key, &["monto", "amount", "importe", "valor"])
-        {
+        if mapping.amount.is_none() && matches_any(&key, &["monto", "amount", "importe", "valor"]) {
             mapping.amount = Some(header.clone());
             continue;
         }
@@ -65,7 +58,13 @@ pub fn suggest_bank_mapping(headers: &[String]) -> BankColumnMapping {
         if mapping.reference.is_none()
             && matches_any(
                 &key,
-                &["referencia", "reference", "ref", "documento", "idtransaccion"],
+                &[
+                    "referencia",
+                    "reference",
+                    "ref",
+                    "documento",
+                    "idtransaccion",
+                ],
             )
         {
             mapping.reference = Some(header.clone());
@@ -90,9 +89,7 @@ pub fn normalize_bank_table(
         .rows
         .iter()
         .enumerate()
-        .map(|(row_index, row)| {
-            normalize_row(row_index as i64 + 2, row, &header_index, mapping)
-        })
+        .map(|(row_index, row)| normalize_row(row_index as i64 + 2, row, &header_index, mapping))
         .collect()
 }
 
@@ -203,10 +200,7 @@ pub fn parse_money_minor(input: &str, separator: DecimalSeparator) -> Result<i64
     Ok(value.abs())
 }
 
-pub fn parse_money_minor_signed(
-    input: &str,
-    separator: DecimalSeparator,
-) -> Result<i64, String> {
+pub fn parse_money_minor_signed(input: &str, separator: DecimalSeparator) -> Result<i64, String> {
     let mut value = input.trim().replace(['\u{00a0}', ' '], "");
 
     if value.is_empty() {
@@ -400,12 +394,7 @@ fn infer_decimal_separator(row: &[String]) -> DecimalSeparator {
 fn serde_json_like(row: &[String]) -> String {
     let escaped: Vec<String> = row
         .iter()
-        .map(|value| {
-            format!(
-                "\"{}\"",
-                value.replace('\\', "\\\\").replace('"', "\\\"")
-            )
-        })
+        .map(|value| format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\"")))
         .collect();
 
     format!("[{}]", escaped.join(","))
@@ -433,13 +422,7 @@ mod tests {
 
     #[test]
     fn parses_common_statement_dates() {
-        assert_eq!(
-            parse_date("05/10/2026").as_deref(),
-            Some("2026-10-05")
-        );
-        assert_eq!(
-            parse_date("2026-10-05").as_deref(),
-            Some("2026-10-05")
-        );
+        assert_eq!(parse_date("05/10/2026").as_deref(), Some("2026-10-05"));
+        assert_eq!(parse_date("2026-10-05").as_deref(), Some("2026-10-05"));
     }
 }

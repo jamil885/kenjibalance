@@ -30,7 +30,9 @@ pub fn run_smoke_test() -> Result<String, String> {
 
     match (outcome, cleanup) {
         (Ok(summary), Ok(())) => Ok(summary),
-        (Ok(_), Err(error)) => Err(format!("smoke test OK, pero no se pudo limpiar el temporal: {error}")),
+        (Ok(_), Err(error)) => Err(format!(
+            "smoke test OK, pero no se pudo limpiar el temporal: {error}"
+        )),
         (Err(error), _) => Err(error),
     }
 }
@@ -41,7 +43,13 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     let backup_path = root.join("kenjibalance-smoke.kenjibackup");
 
     let mut database = Database::open(&database_path).map_err(|error| error.to_string())?;
-    require(database.schema_version().map_err(|error| error.to_string())? == 8, "schema_version != 8")?;
+    require(
+        database
+            .schema_version()
+            .map_err(|error| error.to_string())?
+            == 10,
+        "schema_version != 10",
+    )?;
     let workspace = database
         .create_local_workspace("KenjiBalance Smoke Test")
         .map_err(|error| error.to_string())?;
@@ -90,7 +98,10 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     let posted = accounting
         .post_journal_entry(&workspace.organization_id, &draft.id)
         .map_err(|error| error.to_string())?;
-    require(posted.entry_number.is_some(), "el asiento contabilizado no recibió número")?;
+    require(
+        posted.entry_number.is_some(),
+        "el asiento contabilizado no recibió número",
+    )?;
 
     let reporting = ReportingService::new(SqliteReportingRepository::new(database_path.clone()));
     let reports = reporting
@@ -147,14 +158,23 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
             env!("CARGO_PKG_VERSION"),
         )
         .map_err(|error| error.to_string())?;
-    ReliabilityService::<SqliteReliabilityRepository>::verify_backup(&backup_path, SMOKE_PASSPHRASE)
-        .map_err(|error| error.to_string())?;
+    ReliabilityService::<SqliteReliabilityRepository>::verify_backup(
+        &backup_path,
+        SMOKE_PASSPHRASE,
+    )
+    .map_err(|error| error.to_string())?;
     reliability
         .restore_backup(&backup_path, SMOKE_PASSPHRASE)
         .map_err(|error| error.to_string())?;
 
     let restored = Database::open(&database_path).map_err(|error| error.to_string())?;
-    require(restored.schema_version().map_err(|error| error.to_string())? == 8, "restore cambió la versión del schema")?;
+    require(
+        restored
+            .schema_version()
+            .map_err(|error| error.to_string())?
+            == 10,
+        "restore cambió la versión del schema",
+    )?;
     let restored_workspace = restored
         .local_workspace()
         .map_err(|error| error.to_string())?
@@ -165,7 +185,7 @@ fn run_smoke_test_at(root: &Path) -> Result<String, String> {
     )?;
 
     Ok(format!(
-        "KENJIBALANCE_SMOKE_TEST_OK schema=8 organization={} amount_minor={} backup=verified_restored",
+        "KENJIBALANCE_SMOKE_TEST_OK schema=10 organization={} amount_minor={} backup=verified_restored",
         workspace.organization_id, SMOKE_AMOUNT_MINOR
     ))
 }
@@ -178,7 +198,10 @@ fn smoke_root() -> PathBuf {
     std::env::temp_dir().join(format!("kenjibalance-smoke-{}-{nanos}", std::process::id()))
 }
 
-fn account_id(accounts: &[ledgeria_accounting_domain::Account], code: &str) -> Result<String, String> {
+fn account_id(
+    accounts: &[ledgeria_accounting_domain::Account],
+    code: &str,
+) -> Result<String, String> {
     accounts
         .iter()
         .find(|account| account.code == code)

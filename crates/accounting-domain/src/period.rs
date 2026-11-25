@@ -52,7 +52,9 @@ impl AccountingPeriod {
     pub fn allows(&self, kind: EntryKind) -> bool {
         match self.status {
             PeriodStatus::Open => true,
-            PeriodStatus::AdjustmentOnly => matches!(kind, EntryKind::Adjustment | EntryKind::Reversal),
+            PeriodStatus::AdjustmentOnly => {
+                matches!(kind, EntryKind::Adjustment | EntryKind::Reversal)
+            }
             PeriodStatus::Closed => false,
         }
     }

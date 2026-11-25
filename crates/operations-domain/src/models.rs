@@ -5,40 +5,93 @@ use crate::OperationsError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum OperationKind { Income, Cost, Expense }
+pub enum OperationKind {
+    Income,
+    Cost,
+    Expense,
+}
 impl OperationKind {
-    pub fn as_str(self) -> &'static str { match self { Self::Income => "income", Self::Cost => "cost", Self::Expense => "expense" } }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Income => "income",
+            Self::Cost => "cost",
+            Self::Expense => "expense",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum LiabilityType { Loan, CreditCard, Other }
+pub enum LiabilityType {
+    Loan,
+    CreditCard,
+    Other,
+}
 impl LiabilityType {
-    pub fn as_str(self) -> &'static str { match self { Self::Loan => "loan", Self::CreditCard => "credit_card", Self::Other => "other" } }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Loan => "loan",
+            Self::CreditCard => "credit_card",
+            Self::Other => "other",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum EquityMovementType { Contribution, Withdrawal, Capital, ProfitAllocation }
+pub enum EquityMovementType {
+    Contribution,
+    Withdrawal,
+    Capital,
+    ProfitAllocation,
+}
 impl EquityMovementType {
-    pub fn as_str(self) -> &'static str { match self { Self::Contribution => "contribution", Self::Withdrawal => "withdrawal", Self::Capital => "capital", Self::ProfitAllocation => "profit_allocation" } }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Contribution => "contribution",
+            Self::Withdrawal => "withdrawal",
+            Self::Capital => "capital",
+            Self::ProfitAllocation => "profit_allocation",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum PayableSourceKind { Cost, Expense, Asset }
+pub enum PayableSourceKind {
+    Cost,
+    Expense,
+    Asset,
+}
 impl PayableSourceKind {
-    pub fn as_str(self) -> &'static str { match self { Self::Cost => "cost", Self::Expense => "expense", Self::Asset => "asset" } }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cost => "cost",
+            Self::Expense => "expense",
+            Self::Asset => "asset",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum OpenItemStatus { Pending, PartiallyPaid, Paid, Overdue }
+pub enum OpenItemStatus {
+    Pending,
+    PartiallyPaid,
+    Paid,
+    Overdue,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum DepreciationMethod { StraightLine }
-impl DepreciationMethod { pub fn as_str(self) -> &'static str { "straight_line" } }
+pub enum DepreciationMethod {
+    StraightLine,
+}
+impl DepreciationMethod {
+    pub fn as_str(self) -> &'static str {
+        "straight_line"
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,17 +162,35 @@ impl AssetRecord {
     pub fn validate(&self) -> Result<(), OperationsError> {
         validate_positive(self.cost_minor)?;
         validate_text(&self.description, "description")?;
-        if self.residual_value_minor < 0 || self.residual_value_minor >= self.cost_minor { return Err(OperationsError::InvalidResidualValue); }
-        if self.useful_life_months <= 0 { return Err(OperationsError::InvalidUsefulLife); }
+        if self.residual_value_minor < 0 || self.residual_value_minor >= self.cost_minor {
+            return Err(OperationsError::InvalidResidualValue);
+        }
+        if self.useful_life_months <= 0 {
+            return Err(OperationsError::InvalidUsefulLife);
+        }
         Ok(())
     }
-    pub fn depreciable_base_minor(&self) -> i64 { self.cost_minor - self.residual_value_minor }
-    pub fn next_straight_line_amount(&self, posted_count: i64, posted_minor: i64) -> Result<i64, OperationsError> {
-        if posted_count >= self.useful_life_months { return Err(OperationsError::UsefulLifeExhausted); }
+    pub fn depreciable_base_minor(&self) -> i64 {
+        self.cost_minor - self.residual_value_minor
+    }
+    pub fn next_straight_line_amount(
+        &self,
+        posted_count: i64,
+        posted_minor: i64,
+    ) -> Result<i64, OperationsError> {
+        if posted_count >= self.useful_life_months {
+            return Err(OperationsError::UsefulLifeExhausted);
+        }
         let remaining = self.depreciable_base_minor() - posted_minor;
-        if remaining <= 0 { return Err(OperationsError::FullyDepreciated); }
-        if posted_count + 1 == self.useful_life_months { return Ok(remaining); }
-        Ok((self.depreciable_base_minor() / self.useful_life_months).max(1).min(remaining))
+        if remaining <= 0 {
+            return Err(OperationsError::FullyDepreciated);
+        }
+        if posted_count + 1 == self.useful_life_months {
+            return Ok(remaining);
+        }
+        Ok((self.depreciable_base_minor() / self.useful_life_months)
+            .max(1)
+            .min(remaining))
     }
 }
 
@@ -192,13 +263,37 @@ pub struct OpenItemRecord {
     pub journal_entry_id: String,
 }
 
-pub fn validate_positive(value: i64) -> Result<(), OperationsError> { if value > 0 { Ok(()) } else { Err(OperationsError::NonPositiveAmount) } }
-pub fn validate_text(value: &str, field: &'static str) -> Result<(), OperationsError> { if value.trim().is_empty() { Err(OperationsError::EmptyText(field)) } else { Ok(()) } }
-pub fn validate_currency(value: &str) -> Result<(), OperationsError> { if value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase()) { Ok(()) } else { Err(OperationsError::InvalidCurrency) } }
+pub fn validate_positive(value: i64) -> Result<(), OperationsError> {
+    if value > 0 {
+        Ok(())
+    } else {
+        Err(OperationsError::NonPositiveAmount)
+    }
+}
+pub fn validate_text(value: &str, field: &'static str) -> Result<(), OperationsError> {
+    if value.trim().is_empty() {
+        Err(OperationsError::EmptyText(field))
+    } else {
+        Ok(())
+    }
+}
+pub fn validate_currency(value: &str) -> Result<(), OperationsError> {
+    if value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase()) {
+        Ok(())
+    } else {
+        Err(OperationsError::InvalidCurrency)
+    }
+}
 pub fn validate_tax(tax_minor: i64, tax_account_id: Option<&str>) -> Result<(), OperationsError> {
-    if tax_minor < 0 { return Err(OperationsError::NegativeTax); }
-    if tax_minor > 0 && tax_account_id.is_none() { return Err(OperationsError::MissingTaxAccount); }
-    if tax_minor == 0 && tax_account_id.is_some() { return Err(OperationsError::UnexpectedTaxAccount); }
+    if tax_minor < 0 {
+        return Err(OperationsError::NegativeTax);
+    }
+    if tax_minor > 0 && tax_account_id.is_none() {
+        return Err(OperationsError::MissingTaxAccount);
+    }
+    if tax_minor == 0 && tax_account_id.is_some() {
+        return Err(OperationsError::UnexpectedTaxAccount);
+    }
     Ok(())
 }
 
@@ -209,9 +304,21 @@ mod tests {
     #[test]
     fn straight_line_absorbs_rounding_in_final_installment() {
         let asset = AssetRecord {
-            id: "a".into(), organization_id: "o".into(), acquisition_date: AccountingDate::parse("2026-01-01").unwrap(),
-            description: "Equipo".into(), cost_minor: 10_000, residual_value_minor: 0, useful_life_months: 3,
-            depreciation_method: DepreciationMethod::StraightLine, asset_account_id: "fa".into(), accumulated_depreciation_account_id: "ad".into(), settlement_account_id: "cash".into(), acquisition_journal_entry_id: "je".into(), document_reference: None, notes: None, created_by: "u".into()
+            id: "a".into(),
+            organization_id: "o".into(),
+            acquisition_date: AccountingDate::parse("2026-01-01").unwrap(),
+            description: "Equipo".into(),
+            cost_minor: 10_000,
+            residual_value_minor: 0,
+            useful_life_months: 3,
+            depreciation_method: DepreciationMethod::StraightLine,
+            asset_account_id: "fa".into(),
+            accumulated_depreciation_account_id: "ad".into(),
+            settlement_account_id: "cash".into(),
+            acquisition_journal_entry_id: "je".into(),
+            document_reference: None,
+            notes: None,
+            created_by: "u".into(),
         };
         assert_eq!(asset.next_straight_line_amount(0, 0).unwrap(), 3333);
         assert_eq!(asset.next_straight_line_amount(1, 3333).unwrap(), 3333);

@@ -31,7 +31,13 @@ mod tests {
 
     #[test]
     fn unknown_environment_defaults_to_development() {
-        assert_eq!(RuntimeEnvironment::from_env(Some("other")), RuntimeEnvironment::Development);
-        assert_eq!(RuntimeEnvironment::from_env(None), RuntimeEnvironment::Development);
+        assert_eq!(
+            RuntimeEnvironment::from_env(Some("other")),
+            RuntimeEnvironment::Development
+        );
+        assert_eq!(
+            RuntimeEnvironment::from_env(None),
+            RuntimeEnvironment::Development
+        );
     }
 }
