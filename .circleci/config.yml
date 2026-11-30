@@ -44,7 +44,6 @@ jobs:
           name: Resolve dependency lockfiles
           command: |
             source "$HOME/.cargo/env"
-            npm install --package-lock-only --ignore-scripts
             cargo generate-lockfile
       - run:
           name: Install frontend dependencies
@@ -84,7 +83,13 @@ jobs:
       - run:
           name: Build Debian and AppImage installers
           command: |
+            set -euo pipefail
             source "$HOME/.cargo/env"
+            mkdir -p "$HOME/.tauri"
+            key_file="$HOME/.tauri/kenjibalance-updater.key"
+            printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | base64 --decode > "$key_file"
+            chmod 600 "$key_file"
+            export TAURI_SIGNING_PRIVATE_KEY="$key_file"
             npm run tauri -- build --bundles deb,appimage
       - run:
           name: Smoke-test generated installers
@@ -151,7 +156,6 @@ jobs:
           command: |
             $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs;$env:Path"
             rustup run 1.99.0 rustc --version
-            npm install --package-lock-only --ignore-scripts
             if ($LASTEXITCODE -ne 0) { throw "npm lockfile resolution failed: $LASTEXITCODE" }
             cargo generate-lockfile
             if ($LASTEXITCODE -ne 0) { throw "Cargo lockfile generation failed: $LASTEXITCODE" }
@@ -189,6 +193,10 @@ jobs:
             if ((rustc --version) -notmatch '^rustc 1\.99\.0 ') { throw "Expected rustc 1.99.0 on PATH" }
             if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw "Missing TAURI_SIGNING_PRIVATE_KEY in CircleCI" }
             if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw "Missing TAURI_SIGNING_PRIVATE_KEY_PASSWORD in CircleCI" }
+            $keyPath = Join-Path $env:TEMP "kenjibalance-updater.key"
+            $keyBytes = [Convert]::FromBase64String($env:TAURI_SIGNING_PRIVATE_KEY)
+            [System.IO.File]::WriteAllBytes($keyPath, $keyBytes)
+            $env:TAURI_SIGNING_PRIVATE_KEY = $keyPath
             npm run tauri -- build --bundles=nsis,msi
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
       - run:
