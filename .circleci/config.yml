@@ -90,8 +90,8 @@ jobs:
             decoded_file="$HOME/.tauri/kenjibalance-updater.decoded"
             key_input="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
             compact_key="$(printf '%s' "$key_input" | tr -d '[:space:]')"
-            if printf '%s\\n' "$key_input" | head -n 1 | grep -q '^untrusted comment: rsign encrypted secret key'; then
-              printf '%s\\n' "$key_input" > "$key_file"
+            if printf '%s\n' "$key_input" | head -n 1 | grep -q '^untrusted comment: rsign encrypted secret key'; then
+              printf '%s\n' "$key_input" > "$key_file"
             elif printf '%s' "$compact_key" | base64 --decode > "$decoded_file" 2>/dev/null && head -n 1 "$decoded_file" | grep -q '^untrusted comment: rsign encrypted secret key'; then
               mv "$decoded_file" "$key_file"
             else
