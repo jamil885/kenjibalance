@@ -90,29 +90,26 @@ jobs:
             decoded_file="$HOME/.tauri/kenjibalance-updater.decoded"
             key_input="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
             compact_key="$(printf '%s' "$key_input" | tr -d '[:space:]')"
-            if printf '%s\n' "$key_input" | head -n 1 | grep -q '^untrusted comment: rsign encrypted secret key'; then
-              printf '%s\n' "$key_input" > "$key_file"
+            if printf '%s\\n' "$key_input" | head -n 1 | grep -q '^untrusted comment: rsign encrypted secret key'; then
+              printf '%s\\n' "$key_input" > "$key_file"
+              key_b64="$(printf '%s\\n' "$key_input" | base64 -w 0)"
             elif printf '%s' "$compact_key" | base64 --decode > "$decoded_file" 2>/dev/null && head -n 1 "$decoded_file" | grep -q '^untrusted comment: rsign encrypted secret key'; then
               mv "$decoded_file" "$key_file"
+              key_b64="$compact_key"
             else
-              # CircleCI may store either the complete Minisign file or its Base64 payload.
               if ! printf '%s' "$compact_key" | base64 --decode >/dev/null 2>&1; then
                 echo "Updater signing secret is not valid Minisign text or Base64"
                 exit 1
               fi
+              printf 'untrusted comment: rsign encrypted secret key\\n%s\\n' "$compact_key" > "$key_file"
+              key_b64="$(base64 -w 0 "$key_file")"
             fi
-            if [ -f "$key_file" ]; then
-              key_payload="$(sed -n '2p' "$key_file" | tr -d '[:space:]')"
-            else
-              key_payload="$compact_key"
-            fi
-            if [ -z "$key_payload" ] || ! printf '%s' "$key_payload" | base64 --decode >/dev/null 2>&1; then
-              echo "Updater signing key payload is not valid Base64"
+            if ! printf '%s' "$key_b64" | base64 --decode | grep -q '^untrusted comment: rsign encrypted secret key'; then
+              echo "Updater signing key is not a Base64-encoded complete Minisign file"
               exit 1
             fi
             chmod 600 "$key_file" 2>/dev/null || true
-            # Tauri's bundler decodes this Base64 payload; omit the Minisign comment.
-            export TAURI_SIGNING_PRIVATE_KEY="$key_payload"
+            export TAURI_SIGNING_PRIVATE_KEY="$key_b64"
             npm run tauri -- build --bundles deb,appimage
       - run:
           name: Smoke-test generated installers
@@ -218,36 +215,36 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw "Missing TAURI_SIGNING_PRIVATE_KEY_PASSWORD in CircleCI" }
             $keyPath = Join-Path $env:TEMP "kenjibalance-updater.key"
             $rawKey = $env:TAURI_SIGNING_PRIVATE_KEY.Trim()
-            $compactKey = $rawKey -replace '\s', ''
-            $keyPayload = $null
+            $compactKey = $rawKey -replace '\\s', ''
+            $keyBase64 = $null
             if ($rawKey.StartsWith("untrusted comment: rsign encrypted secret key")) {
               [System.IO.File]::WriteAllText($keyPath, $rawKey + [Environment]::NewLine, [System.Text.Encoding]::UTF8)
+              $keyBase64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($keyPath))
             } else {
               try {
                 $keyBytes = [Convert]::FromBase64String($compactKey)
                 $decodedKey = [System.Text.Encoding]::UTF8.GetString($keyBytes)
                 if ($decodedKey.StartsWith("untrusted comment: rsign encrypted secret key")) {
                   [System.IO.File]::WriteAllBytes($keyPath, $keyBytes)
+                  $keyBase64 = $compactKey
                 } else {
-                  # The secret may already contain only the Base64 payload line.
-                  $keyPayload = $compactKey
+                  $keyText = "untrusted comment: rsign encrypted secret key" + [Environment]::NewLine + $compactKey + [Environment]::NewLine
+                  [System.IO.File]::WriteAllText($keyPath, $keyText, [System.Text.Encoding]::UTF8)
+                  $keyBase64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($keyPath))
                 }
               } catch {
                 throw "Updater signing secret is neither raw Minisign text nor valid Base64."
               }
             }
-            if (Test-Path $keyPath) {
-              $keyLines = Get-Content $keyPath
-              if ($keyLines.Count -lt 2) { throw "Minisign key file is missing its encoded payload." }
-              $keyPayload = ($keyLines[1] -replace '\s', '')
-            }
             try {
-              [void][Convert]::FromBase64String($keyPayload)
+              $decodedFullKey = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($keyBase64))
+              if (-not $decodedFullKey.StartsWith("untrusted comment: rsign encrypted secret key")) {
+                throw "Decoded signing key does not contain the Minisign header."
+              }
             } catch {
-              throw "Updater signing key payload is not valid Base64."
+              throw "Updater signing key is not Base64-encoded complete Minisign text."
             }
-            # Tauri's bundler decodes the Base64 payload, not the Minisign comment.
-            $env:TAURI_SIGNING_PRIVATE_KEY = $keyPayload
+            $env:TAURI_SIGNING_PRIVATE_KEY = $keyBase64
             npm run tauri -- build --bundles=nsis,msi
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
       - run:
