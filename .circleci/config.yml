@@ -218,7 +218,7 @@ jobs:
             $compactKey = $rawKey -replace '\\s', ''
             $keyBase64 = $null
             if ($rawKey.StartsWith("untrusted comment: rsign encrypted secret key")) {
-              [System.IO.File]::WriteAllText($keyPath, $rawKey + [Environment]::NewLine, [System.Text.Encoding]::UTF8)
+              [System.IO.File]::WriteAllText($keyPath, $rawKey + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
               $keyBase64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($keyPath))
             } else {
               try {
@@ -229,7 +229,7 @@ jobs:
                   $keyBase64 = $compactKey
                 } else {
                   $keyText = "untrusted comment: rsign encrypted secret key" + [Environment]::NewLine + $compactKey + [Environment]::NewLine
-                  [System.IO.File]::WriteAllText($keyPath, $keyText, [System.Text.Encoding]::UTF8)
+                  [System.IO.File]::WriteAllText($keyPath, $keyText, [System.Text.UTF8Encoding]::new($false))
                   $keyBase64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($keyPath))
                 }
               } catch {
