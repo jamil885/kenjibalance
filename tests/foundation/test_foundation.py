@@ -111,7 +111,16 @@ class FoundationUiTests(unittest.TestCase):
         self.assertEqual(config["app"]["security"]["capabilities"], ["main-capability"])
         self.assertEqual(capability["windows"], ["main"])
         self.assertIn("core:default", capability["permissions"])
-        self.assertTrue(set(capability["permissions"]) <= {"core:default", "dialog:allow-open", "dialog:allow-save"})
+        self.assertEqual(
+            set(capability["permissions"]),
+            {
+                "core:default",
+                "dialog:allow-open",
+                "dialog:allow-save",
+                "updater:default",
+                "process:allow-restart",
+            },
+        )
         self.assertEqual(config["app"]["security"]["csp"]["default-src"], "'self'")
 
     def test_desktop_window_has_professional_minimum_size(self):
