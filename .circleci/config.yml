@@ -87,7 +87,7 @@ jobs:
             source "$HOME/.cargo/env"
             mkdir -p "$HOME/.tauri"
             key_file="$HOME/.tauri/kenjibalance-updater.key"
-            printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | base64 --decode > "$key_file"
+            printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '[:space:]' | base64 --decode > "$key_file"
             chmod 600 "$key_file"
             export TAURI_SIGNING_PRIVATE_KEY="$key_file"
             npm run tauri -- build --bundles deb,appimage
