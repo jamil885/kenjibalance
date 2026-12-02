@@ -218,7 +218,7 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw "Missing TAURI_SIGNING_PRIVATE_KEY_PASSWORD in CircleCI" }
             $keyPath = Join-Path $env:TEMP "kenjibalance-updater.key"
             $rawKey = $env:TAURI_SIGNING_PRIVATE_KEY.Trim()
-            $compactKey = $rawKey -replace '\\s', ''
+            $compactKey = $rawKey -replace '\s', ''
             $keyPayload = $null
             if ($rawKey.StartsWith("untrusted comment: rsign encrypted secret key")) {
               [System.IO.File]::WriteAllText($keyPath, $rawKey + [Environment]::NewLine, [System.Text.Encoding]::UTF8)
@@ -239,7 +239,7 @@ jobs:
             if (Test-Path $keyPath) {
               $keyLines = Get-Content $keyPath
               if ($keyLines.Count -lt 2) { throw "Minisign key file is missing its encoded payload." }
-              $keyPayload = ($keyLines[1] -replace '\\s', '')
+              $keyPayload = ($keyLines[1] -replace '\s', '')
             }
             try {
               [void][Convert]::FromBase64String($keyPayload)
