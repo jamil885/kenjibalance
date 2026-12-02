@@ -194,9 +194,17 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw "Missing TAURI_SIGNING_PRIVATE_KEY in CircleCI" }
             if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw "Missing TAURI_SIGNING_PRIVATE_KEY_PASSWORD in CircleCI" }
             $keyPath = Join-Path $env:TEMP "kenjibalance-updater.key"
-            $keyBytes = [Convert]::FromBase64String($env:TAURI_SIGNING_PRIVATE_KEY)
-            [System.IO.File]::WriteAllBytes($keyPath, $keyBytes)
-            $env:TAURI_SIGNING_PRIVATE_KEY = $keyPath
+            try {
+              $compactKey = $env:TAURI_SIGNING_PRIVATE_KEY -replace '\s', ''
+              $keyBytes = [Convert]::FromBase64String($compactKey)
+              $decodedKey = [System.Text.Encoding]::UTF8.GetString($keyBytes)
+              if ($decodedKey.StartsWith("untrusted comment: rsign encrypted secret key")) {
+                [System.IO.File]::WriteAllBytes($keyPath, $keyBytes)
+                $env:TAURI_SIGNING_PRIVATE_KEY = $keyPath
+              }
+            } catch {
+              Write-Host "Using updater signing key as provided."
+            }
             npm run tauri -- build --bundles=nsis,msi
             if ($LASTEXITCODE -ne 0) { throw "Tauri Windows build failed: $LASTEXITCODE" }
       - run:
