@@ -104,6 +104,20 @@ def deactivate_license(
 
 
 
+@router.post("/paddle-checkout", response_model=PurchaseCheckoutResponse)
+def paddle_purchase_checkout(
+    payload: PurchaseCheckoutRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PurchaseCheckoutResponse:
+    """Create a Paddle-only checkout URL; never fall back to another provider."""
+    if settings.licensing_provider != "paddle":
+        raise HTTPException(status_code=503, detail="Paddle checkout is not configured")
+    try:
+        return PurchaseCheckoutResponse(checkout_url=PaddleCheckoutClient(settings).base_checkout())
+    except PaddleCheckoutError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/purchase-checkout", response_model=PurchaseCheckoutResponse)
 def purchase_checkout(
     payload: PurchaseCheckoutRequest,
