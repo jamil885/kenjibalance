@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,16 @@ app.include_router(licenses_router)
 app.include_router(webhooks_router)
 app.include_router(paddle_worker_router)
 app.include_router(nitrosend_test_router)
+
+# The public KenjiNexa site calls the checkout endpoint from the browser.
+# Keep this allowlist exact; internal worker routes are not exposed to browsers.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://kenjinexa.kesug.com"],
+    allow_credentials=False,
+    allow_methods=["POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 
 
 @app.get("/health", tags=["system"])
