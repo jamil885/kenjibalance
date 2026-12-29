@@ -259,7 +259,7 @@ jobs:
 
   macos-installers:
     name: macOS installers and updater bundles
-    needs: resolve-lockfiles
+    needs: [resolve-lockfiles, quality]
     runs-on: macos-14
     strategy:
       fail-fast: false
