@@ -291,6 +291,8 @@ jobs:
           test -n "$KENJIBALANCE_LICENSE_API_URL"
           test -n "$KENJIBALANCE_LICENSE_PUBLIC_KEY_B64"
           [[ "$KENJIBALANCE_LICENSE_API_URL" == https://* ]]
+      - name: Generate platform icons
+        run: npm run tauri -- icon apps/desktop/src-tauri/icons/icon.png
       - name: Build macOS DMG and updater bundle
         env:
           KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
