@@ -2,6 +2,17 @@
 
 All notable changes to KenjiBalance are documented here.
 
+## [0.2.2] - 2026-12-29
+
+### Added
+- Native macOS release builds for Apple Silicon (aarch64) and Intel (x86_64).
+- macOS DMG installers and signed Tauri updater bundles.
+- macOS platform entries in the Tauri updater manifest.
+- Platform icon generation, including the macOS ICNS asset, during release builds.
+
+### Notes
+- macOS packages are not Apple Developer ID signed or notarized by this workflow. Gatekeeper may require users to approve the app manually. Configure Apple signing and notarization credentials before positioning this as a frictionless public Mac installer.
+
 ## [0.2.0] - Unreleased
 
 This release candidate consolidates the implemented desktop product and prepares reproducible Windows and Ubuntu installers.
