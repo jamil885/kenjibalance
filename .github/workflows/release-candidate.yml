@@ -118,6 +118,8 @@ jobs:
           libwebkit2gtk-4.1-dev build-essential curl wget file
           libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - run: npm ci
+      - name: Generate platform icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png
       - name: Verify embedded licensing configuration
         env:
           KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
@@ -193,6 +195,8 @@ jobs:
         with:
           toolchain: "1.99.0"
       - run: npm ci
+      - name: Generate platform icons
+        run: npm run tauri -- icon src-tauri/icons/icon.png
       - name: Verify embedded licensing configuration
         env:
           KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
@@ -292,7 +296,7 @@ jobs:
           test -n "$KENJIBALANCE_LICENSE_PUBLIC_KEY_B64"
           [[ "$KENJIBALANCE_LICENSE_API_URL" == https://* ]]
       - name: Generate platform icons
-        run: npm run tauri -- icon apps/desktop/src-tauri/icons/icon.png
+        run: npm run tauri -- icon src-tauri/icons/icon.png
       - name: Build macOS DMG and updater bundle
         env:
           KENJIBALANCE_LICENSE_API_URL: ${{ vars.KENJIBALANCE_LICENSE_API_URL }}
